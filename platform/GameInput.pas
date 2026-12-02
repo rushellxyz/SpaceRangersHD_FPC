@@ -88,7 +88,7 @@ const
   WM_GAME_DISPLAY_CHANGED = $8008;
   // Android arcade controls: fire bits in WParam, signed screen-direction axes in LParam.
   WM_GAME_ARCADE_INPUT = $8009;
-  // Physical finger lifetime, before deferred clicks or drag routing.
+  // Touch ownership notifications, before deferred clicks or drag routing.
   WM_GAME_TOUCH_BEGIN = $800A;
   WM_GAME_TOUCH_MOVE = $800B;
   WM_GAME_TOUCH_END = $800C;

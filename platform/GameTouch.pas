@@ -10,7 +10,7 @@ uses
 
 type
   TTouchPhase = (tpDown, tpMove, tpUp);
-  TTouchGesture = (tgIdle, tgPending, tgDrag, tgPan, tgIgnore);
+  TTouchGesture = (tgIdle, tgPending, tgDrag, tgPan, tgIgnore, tgLongPress);
   TGameTouch = class
   private
     Fingers: array of record
@@ -25,6 +25,8 @@ type
     Pinching: Boolean;
     Button: Cardinal;
     Hover: Boolean;
+    LongPressDelay, PressTick: Cardinal;
+    LongPressArmed: Boolean;
     LastTap: TPoint;
     LastTapTick: Cardinal;
     LastTapButton: Cardinal;
@@ -32,7 +34,11 @@ type
     procedure EmitPan(Kind: Cardinal; DX, DY: Double; Point: TPoint);
     function Center: TPoint;
   public
+    constructor Create(ALongPressDelay: Cardinal = 0);
     procedure Feed(Phase: TTouchPhase; Device, ID: Int64; X, Y, Slop: Double; Mode: Integer; Tick: Cardinal; DoubleClickTime: Cardinal);
+    function LongPressRemaining(Tick: Cardinal): Cardinal;
+    function CheckLongPress(Tick: Cardinal): Boolean;
+    procedure SuppressLongPress;
     procedure Cancel;
     function Poll(out Message: TGameMessage): Boolean;
     function Pending: Boolean;
@@ -42,6 +48,37 @@ implementation
 
 uses
   Math;
+
+constructor TGameTouch.Create(ALongPressDelay: Cardinal);
+begin
+  inherited Create;
+  LongPressDelay := ALongPressDelay;
+end;
+
+function TGameTouch.LongPressRemaining(Tick: Cardinal): Cardinal;
+begin
+  if (Gesture <> tgPending) or not LongPressArmed then
+    Exit(High(Cardinal));
+  Result := LongPressDelay - Min(LongPressDelay, Cardinal(Tick - PressTick));
+end;
+
+function TGameTouch.CheckLongPress(Tick: Cardinal): Boolean;
+begin
+  Result := LongPressRemaining(Tick) = 0;
+  if not Result then
+    Exit;
+  Gesture := tgLongPress;
+  LastTapTick := 0;
+  Emit(WM_GAME_TOUCH_END, Button, Start.X, Start.Y);
+  Emit(WM_MOUSEMOVE, 0, Start.X, Start.Y);
+  Emit(WM_RBUTTONDOWN, MK_RBUTTON, Start.X, Start.Y);
+  Emit(WM_RBUTTONUP, 0, Start.X, Start.Y);
+end;
+
+procedure TGameTouch.SuppressLongPress;
+begin
+  LongPressArmed := False;
+end;
 
 procedure TGameTouch.Emit(Kind, Keys: Cardinal; X, Y: Integer);
 var
@@ -112,6 +149,8 @@ begin
       if Mode and 1 <> 0 then
         Button := MK_RBUTTON;
       Hover := Mode and 2 <> 0;
+      PressTick := Tick;
+      LongPressArmed := (LongPressDelay <> 0) and (Button = MK_LBUTTON) and not Hover;
       Emit(WM_MOUSEMOVE, 0, Point.X, Point.Y);
       if not Hover then
         Emit(WM_GAME_TOUCH_BEGIN, Button, Point.X, Point.Y);
@@ -154,7 +193,7 @@ begin
       end;
     end;
   end
-  else if I = 0 then
+  else if (I = 0) and (Gesture <> tgLongPress) then
   begin
     if not Hover then
       Emit(WM_GAME_TOUCH_MOVE, Button, Point.X, Point.Y);
@@ -179,9 +218,11 @@ begin
   end;
   if Phase <> tpUp then
     Exit;
+  // A release may already be queued when the event loop wakes at the deadline.
+  CheckLongPress(Tick);
   if (Gesture = tgPan) and (I < 2) then
     Emit(WM_GAME_PAN_END, 0, Center.X, Center.Y);
-  if (I = 0) and not Hover then
+  if (I = 0) and not Hover and (Gesture <> tgLongPress) then
     Emit(WM_GAME_TOUCH_END, Button, Point.X, Point.Y);
   if (I = 0) and (Gesture = tgPending) and not Hover then
   begin
@@ -213,7 +254,7 @@ begin
   else if (I = 0) and (Gesture = tgDrag) and not Hover then
     Emit(WM_GAME_TOUCH_DRAG_END, Button, Point.X, Point.Y);
   // Never turn the remaining finger of a pan into a click or a fresh drag.
-  if (I = 0) or ((Gesture = tgPan) and (I < 2)) then
+  if (Gesture <> tgLongPress) and ((I = 0) or ((Gesture = tgPan) and (I < 2))) then
     Gesture := tgIgnore;
   for N := I to High(Fingers) - 1 do
     Fingers[N] := Fingers[N + 1];
@@ -227,6 +268,7 @@ begin
   SetLength(Fingers, 0);
   SetLength(Queue, 0);
   Gesture := tgIdle;
+  LongPressArmed := False;
   LastTapTick := 0;
   Pinching := False;
 end;

@@ -83,6 +83,7 @@ function GameMessageBox(const Text, Title: UnicodeString; Options: Cardinal): In
 procedure ShowGameDialog(const Text: UnicodeString);
 function GameMessagesPending: Boolean;
 procedure CancelGamePointerInput;
+procedure SuppressGameTouchLongPress;
 procedure SetGameArcadeControls(Flags: Integer);
 
 var
@@ -206,6 +207,12 @@ begin
   WheelRemainder := 0;
 end;
 
+procedure SuppressGameTouchLongPress;
+begin
+  if Touch <> nil then
+    Touch.SuppressLongPress;
+end;
+
 function WatchRendererReset(UserData: Pointer; Event: PSDL_Event): Integer; cdecl;
 begin
   // SDL can lose the device inside RenderPresent, before PollGameMessage runs.
@@ -294,7 +301,11 @@ begin
   if PostedMessageType = Cardinal(-1) then
     RaiseGameSDLError('SDL_RegisterEvents(game messages, count=1)');
   SDL_AddEventWatch(WatchRendererReset, nil);
+{$IFDEF ANDROID}
+  Touch := TGameTouch.Create(500);
+{$ELSE}
   Touch := TGameTouch.Create;
+{$ENDIF}
   VideoInitialized := True;
 end;
 
@@ -1013,7 +1024,14 @@ begin
       HasPendingEvent := False;
     end
     else if SDL_PollEvent(Event) = 0 then
+    begin
+{$IFDEF ANDROID}
+      // Process SDL's queued moves, releases and focus changes before the timeout.
+      if (Touch <> nil) and Touch.CheckLongPress(SDL_GetTicks) then
+        Continue;
+{$ENDIF}
       Break;
+    end;
     // JNI overlay messages are queued by the native Android launcher. Check
     // their codes before our registered event (which may equal SDL_USEREVENT).
 {$IFDEF ANDROID}
@@ -1541,6 +1559,10 @@ procedure WaitGameMessages(Timeout: Cardinal);
 begin
   if GameMessagesPending then
     Exit;
+{$IFDEF ANDROID}
+  if Touch <> nil then
+    Timeout := Min(Timeout, Touch.LongPressRemaining(SDL_GetTicks));
+{$ENDIF}
   // Waiting must not consume an input message; deliver it in the next UI pump.
   HasPendingEvent := SDL_WaitEventTimeout(PendingEvent, Min(Timeout, Cardinal(High(Integer)))) = 1;
 end;

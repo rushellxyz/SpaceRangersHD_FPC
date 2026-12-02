@@ -294,6 +294,7 @@ function SDL_ConvertPixels(
     DestPitch: Integer
 ): Integer; cdecl; external SDL2Library;
 function SDL_WaitEventTimeout(out Event: TSDL_Event; Timeout: Integer): Integer; cdecl; external SDL2Library;
+function SDL_GetTicks: Cardinal; cdecl; external SDL2Library;
 function SDL_PeepEvents(Events: PSDL_Event; Count, Action: Integer; Minimum, Maximum: Cardinal): Integer; cdecl; external SDL2Library;
 function SDL_PollEvent(out Event: TSDL_Event): Integer; cdecl; external SDL2Library;
 function SDL_PushEvent(var Event: TSDL_Event): Integer; cdecl; external SDL2Library;

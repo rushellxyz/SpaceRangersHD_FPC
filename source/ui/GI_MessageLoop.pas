@@ -483,6 +483,7 @@ begin
     begin
       MessageLoop.TouchPressControl := nil;
       MessageLoop.TouchPressConsumed := True;
+      SuppressGameTouchLongPress;
     end;
   end;
   Clear;
@@ -2455,6 +2456,8 @@ begin
         begin
           TouchPressControl := TouchControl;
           TouchPressConsumed := (TouchControl.GetTouchInteraction = tiHold);
+          if TouchPressConsumed then
+            SuppressGameTouchLongPress;
           if not TouchControl.BeginTouchPress(Point) then
           begin
             TouchPressControl := nil;
@@ -2472,14 +2475,15 @@ begin
         if not TouchPressControl.TouchPressContains(Point) or (FindTouchPressControl(RootUiObject, Point) <> TouchPressControl) then
         begin
           TouchPressConsumed := True;
+          SuppressGameTouchLongPress;
           CancelTouchPress;
         end;
       end;
     end
     else if Message = WM_GAME_TOUCH_END then
     begin
-      // Physical release precedes the recognizer's synthesized down/up events.
-      // Clear only the preview: AllowsTouchActivation still needs the borrowed owner.
+      // End the preview before the synthesized click. AllowsTouchActivation
+      // still needs the borrowed owner for a tap.
       if TouchPressControl <> nil then
         TouchPressControl.CancelTouchPress;
     end
