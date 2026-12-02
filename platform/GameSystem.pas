@@ -15,6 +15,8 @@ type
 function CopyGameFile(const Source, Dest: UnicodeString): Boolean;
 function QueryGameMemory(out Status: TGameMemoryStatus): Boolean;
 function LockGameInstance: Boolean;
+procedure LockGameSaveFiles;
+procedure UnlockGameSaveFiles;
 
 function GameTickCount: Cardinal;
 function GameCpuClockMHz: Double;
@@ -588,7 +590,23 @@ begin
 {$ENDIF}
 end;
 
+var
+  SaveFilesLock: TRTLCriticalSection;
+
+procedure LockGameSaveFiles;
+begin
+  EnterCriticalSection(SaveFilesLock);
+end;
+
+procedure UnlockGameSaveFiles;
+begin
+  LeaveCriticalSection(SaveFilesLock);
+end;
+
+initialization
+  InitCriticalSection(SaveFilesLock);
 finalization
+  DoneCriticalSection(SaveFilesLock);
   if InstanceFile <> THandle(-1) then
     FileClose(InstanceFile);
 end.

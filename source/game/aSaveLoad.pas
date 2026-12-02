@@ -166,26 +166,31 @@ begin
       F.ReleaseHandle;
       SourceName := TempName;
       TargetName := FileName;
-      if (FileName = QuickName) and (QuickSaveExtraSlots > 0) then
-      begin
-        Prefix := TrimWideString(ExtractFileDirW(QuickName)) + '\' + TrimWideString(ExtractFileNameNoExtW(QuickName));
-        NewName := Prefix + IntToWideString(QuickSaveExtraSlots + 1) + '.sav';
-        for I := QuickSaveExtraSlots downto 1 do
+      LockGameSaveFiles;
+      try
+        if (FileName = QuickName) and (QuickSaveExtraSlots > 0) then
         begin
-          if I > 1 then
-            OldName := Prefix + IntToWideString(I) + '.sav'
-          else
-            OldName := QuickName;
-          if FileExists(NativeGamePath(AnsiString(NewName))) then
-            SysUtils.DeleteFile(NativeGamePath(NewName));
-          RenameFile(NativeGamePath(OldName), NativeGamePath(NewName));
-          NewName := OldName;
+          Prefix := TrimWideString(ExtractFileDirW(QuickName)) + '\' + TrimWideString(ExtractFileNameNoExtW(QuickName));
+          NewName := Prefix + IntToWideString(QuickSaveExtraSlots + 1) + '.sav';
+          for I := QuickSaveExtraSlots downto 1 do
+          begin
+            if I > 1 then
+              OldName := Prefix + IntToWideString(I) + '.sav'
+            else
+              OldName := QuickName;
+            if FileExists(NativeGamePath(AnsiString(NewName))) then
+              SysUtils.DeleteFile(NativeGamePath(NewName));
+            RenameFile(NativeGamePath(OldName), NativeGamePath(NewName));
+            NewName := OldName;
+          end;
         end;
+        if FileExists(NativeGamePath(AnsiString(TargetName))) then
+          SysUtils.DeleteFile(NativeGamePath(TargetName));
+        if not RenameFile(NativeGamePath(SourceName), NativeGamePath(TargetName)) then
+          RaiseLastOSError;
+      finally
+        UnlockGameSaveFiles;
       end;
-      if FileExists(NativeGamePath(AnsiString(TargetName))) then
-        SysUtils.DeleteFile(NativeGamePath(TargetName));
-      if not RenameFile(NativeGamePath(SourceName), NativeGamePath(TargetName)) then
-        RaiseLastOSError;
       LogGameMessage(
           gllInfo,
           'save',

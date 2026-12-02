@@ -8,6 +8,7 @@ import shlex
 import shutil
 import subprocess
 import tarfile
+import tempfile
 import time
 import urllib.request
 from collections.abc import Callable, Iterable, Iterator
@@ -373,7 +374,12 @@ def link_native(
 def copy_if_changed(source: Path, destination: Path) -> bool:
     if destination.is_file() and source.read_bytes() == destination.read_bytes():
         return False
-    shutil.copy2(source, destination)
+    # A running game can still have the previous library mapped into memory.
+    # Publish a new inode instead of changing the mapped file in place.
+    with tempfile.TemporaryDirectory(dir=destination.parent) as directory:
+        staged = Path(directory) / destination.name
+        shutil.copy2(source, staged)
+        staged.replace(destination)
     return True
 
 

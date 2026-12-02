@@ -59,6 +59,19 @@ class BuildFixture(unittest.TestCase):
         os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns + offset_ns))
 
 
+class ArtifactCopyTests(BuildFixture):
+    @unittest.skipIf(os.name == "nt", "Windows can lock open files against replacement")
+    def test_existing_reader_keeps_old_library_during_rebuild(self):
+        source, destination = self.root / "new.so", self.root / "published.so"
+        source.write_bytes(b"rebuilt library")
+        destination.write_bytes(b"loaded library")
+        with destination.open("rb") as reader:
+            self.assertTrue(native.copy_if_changed(source, destination))
+            self.assertEqual(reader.read(), b"loaded library")
+        self.assertEqual(destination.read_bytes(), b"rebuilt library")
+        self.assertFalse(native.copy_if_changed(source, destination))
+
+
 class PascalBuildTests(BuildFixture):
     def setUp(self):
         super().setUp()

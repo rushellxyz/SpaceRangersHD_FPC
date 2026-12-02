@@ -97,6 +97,12 @@ set(OKGF_MATH_BACKEND
     NATIVE
     CACHE STRING "OKGF arithmetic backend" FORCE)
 add_subdirectory("${OKGF_ROOT}" okgf)
+if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+  target_sources(okgf PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/save_sync.c")
+  if(WIN32)
+    target_link_libraries(okgf PRIVATE ws2_32 bcrypt)
+  endif()
+endif()
 set_target_properties(okgf PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
                                       RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
                                       ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")

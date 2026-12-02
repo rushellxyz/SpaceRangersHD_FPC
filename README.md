@@ -6,4 +6,4 @@ On phones it installs as separate app, you need to export your saves from old an
 
 All changes so far:
  - On mobile long hold to RMB (e.g. get prices preview, close info mark)
-
+ - Saves sync, opening a game on PC starts a tcp server on 10255 and revelas code in window title, on android choose sync save, enter computer ip and code - copies saves from phone to computer and from computer to phones, chooses newest autosave and turnsave

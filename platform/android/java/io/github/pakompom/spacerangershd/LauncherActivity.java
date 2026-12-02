@@ -16,12 +16,16 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.*;
 import java.io.*;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.text.DateFormat;
 import java.util.Collections;
+import java.util.Date;
 import java.util.Enumeration;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -29,20 +33,33 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.zip.*;
 
 /** Game assets and user files are separate and survive signed APK updates. */
 public final class LauncherActivity extends Activity {
-    private static final int IMPORT_GAME = 1, EXPORT_SAVES = 2, RESTORE_SAVES = 3;
+    private static final int IMPORT_GAME = 1, EXPORT_SAVES = 2, RESTORE_SAVES = 3, SYNC_SAVES = 4;
     private TextView title, status, help;
-    private Button play, importer, exporter, restorer;
+    private Button play, importer, exporter, restorer, synchronizer;
     private RadioButton english, russian;
     private Context textContext;
     private Uri pendingUri;
     private int pendingRequest;
     private boolean resumed;
     private AlertDialog confirmation;
+    private AlertDialog syncConflictDialog;
     private static final Transfers transfers = new Transfers();
+
+    private static final class SyncConflict {
+        final SaveSync.Entry phone, pc;
+        final CompletableFuture<SaveSync.Choice> choice = new CompletableFuture<>();
+
+        SyncConflict(SaveSync.Entry phone, SaveSync.Entry pc) {
+            this.phone = phone;
+            this.pc = pc;
+        }
+    }
 
     /** Owns the worker across Activity recreation. State and observers use the main thread. */
     private static final class Transfers {
@@ -54,18 +71,22 @@ public final class LauncherActivity extends Activity {
         private int message, error;
         private String detail;
         private long megabytes;
+        private SyncConflict syncConflict;
 
         void attach(LauncherActivity activity) {
             observers.add(activity);
             activity.refresh();
+            activity.showSyncConflict(syncConflict);
         }
 
         void detach(LauncherActivity activity) { observers.remove(activity); }
 
         private void notifyActivities() {
             for (LauncherActivity activity : observers)
-                if (!activity.isFinishing() && !activity.isDestroyed())
+                if (!activity.isFinishing() && !activity.isDestroyed()) {
                     activity.refresh();
+                    activity.showSyncConflict(syncConflict);
+                }
         }
 
         void restore(Bundle state) {
@@ -78,6 +99,8 @@ public final class LauncherActivity extends Activity {
                 message = R.string.launcher_export_unconfirmed;
             else if (interrupted == RESTORE_SAVES)
                 message = R.string.launcher_restore_interrupted;
+            else if (interrupted == SYNC_SAVES)
+                message = R.string.launcher_sync_interrupted;
             else {
                 message = state.getInt("transferMessageId");
                 error = state.getInt("transferErrorId");
@@ -100,9 +123,12 @@ public final class LauncherActivity extends Activity {
                                         : R.string.launcher_select_folder;
             if (resource == R.string.launcher_import_progress)
                 return context.getString(resource, megabytes);
+            if (resource == R.string.launcher_sync_finished)
+                return context.getString(resource, detail);
             if (resource == R.string.launcher_import_failed ||
                 resource == R.string.launcher_export_failed ||
-                resource == R.string.launcher_restore_failed) {
+                resource == R.string.launcher_restore_failed ||
+                resource == R.string.launcher_sync_failed) {
                 String explanation = error == 0       ? detail
                                      : detail == null ? context.getString(error)
                                                       : context.getString(error, detail);
@@ -123,6 +149,68 @@ public final class LauncherActivity extends Activity {
             return operation == IMPORT_GAME ? R.string.launcher_import_failed
             : operation == EXPORT_SAVES     ? R.string.launcher_export_failed
                                             : R.string.launcher_restore_failed;
+        }
+
+        private SaveSync.Choice askSyncChoice(SaveSync.Entry phone, SaveSync.Entry pc) throws IOException {
+            SyncConflict conflict = new SyncConflict(phone, pc);
+            main.post(() -> {
+                syncConflict = conflict;
+                notifyActivities();
+            });
+            try {
+                return conflict.choice.get();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IOException(interrupted);
+            } catch (ExecutionException error) {
+                throw new IOException(error.getCause());
+            }
+        }
+
+        void resolveSyncConflict(SyncConflict conflict, SaveSync.Choice choice) {
+            if (syncConflict == conflict) {
+                syncConflict = null;
+                conflict.choice.complete(choice);
+            }
+        }
+
+        void startSync(Context application, InetAddress address, String code) {
+            if (busy)
+                return;
+            busy = true;
+            request = SYNC_SAVES;
+            message = R.string.launcher_sync_running;
+            error = 0;
+            detail = null;
+            notifyActivities();
+            Context context = application.getApplicationContext();
+            new Thread(() -> {
+                int completed = R.string.launcher_sync_finished, failure = 0;
+                String description;
+                try (GameFiles files = GameFiles.acquire(context)) {
+                    files.cleanup();
+                    int copied = SaveSync.run(new File(context.getFilesDir(), "user"), address,
+                                              code, this::askSyncChoice);
+                    description = Integer.toString(copied);
+                } catch (GameFiles.Failure error) {
+                    completed = R.string.launcher_sync_failed;
+                    failure = error.resource;
+                    description = error.detail;
+                } catch (Exception error) {
+                    completed = R.string.launcher_sync_failed;
+                    description = error.toString();
+                }
+                final int result = completed, resultError = failure;
+                final String resultDetail = description;
+                main.post(() -> {
+                    busy = false;
+                    syncConflict = null;
+                    message = result;
+                    error = resultError;
+                    detail = resultDetail;
+                    notifyActivities();
+                });
+            }, "game-save-sync").start();
         }
 
         void start(Context application, int operation, Uri uri) {
@@ -279,6 +367,9 @@ public final class LauncherActivity extends Activity {
             startActivityForResult(intent, RESTORE_SAVES);
         });
         layout.addView(restorer);
+        synchronizer = new Button(this);
+        synchronizer.setOnClickListener(view -> showSyncConnection());
+        layout.addView(synchronizer);
         help = new TextView(this);
         help.setPadding(0, padding, 0, 0);
         layout.addView(help);
@@ -311,6 +402,7 @@ public final class LauncherActivity extends Activity {
         play.setText(textContext.getString(R.string.launcher_play));
         exporter.setText(textContext.getString(R.string.launcher_export));
         restorer.setText(textContext.getString(R.string.launcher_restore));
+        synchronizer.setText(textContext.getString(R.string.launcher_sync));
         refresh();
     }
 
@@ -326,12 +418,82 @@ public final class LauncherActivity extends Activity {
                                                          : R.string.launcher_import));
         exporter.setEnabled(!transfers.busy);
         restorer.setEnabled(!transfers.busy);
+        synchronizer.setEnabled(!transfers.busy);
         status.setText(transfers.text(textContext, installed));
         String instructions = textContext.getString(R.string.launcher_help);
         if (!installed)
             instructions =
                 textContext.getString(R.string.launcher_import_help) + "\n\n" + instructions;
         help.setText(instructions);
+    }
+
+    private void showSyncConnection() {
+        LinearLayout fields = new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        int padding = Math.round(20 * getResources().getDisplayMetrics().density);
+        fields.setPadding(padding, 0, padding, 0);
+        EditText ip = new EditText(this);
+        ip.setHint(textContext.getString(R.string.launcher_sync_address));
+        ip.setInputType(android.text.InputType.TYPE_CLASS_TEXT |
+                        android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        ip.setSingleLine();
+        ip.setText(getPreferences(0).getString("syncIp", ""));
+        fields.addView(ip);
+        EditText code = new EditText(this);
+        code.setHint(textContext.getString(R.string.launcher_sync_code));
+        code.setInputType(android.text.InputType.TYPE_CLASS_TEXT |
+                          android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        code.setSingleLine();
+        fields.addView(code);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(textContext.getString(R.string.launcher_sync))
+            .setMessage(textContext.getString(R.string.launcher_sync_help))
+            .setView(fields)
+            .setPositiveButton(textContext.getString(R.string.launcher_sync), null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            InetAddress address;
+            try {
+                address = SaveSync.parseAddress(ip.getText().toString());
+            } catch (UnknownHostException invalid) {
+                ip.setError(textContext.getString(R.string.launcher_sync_address_invalid));
+                return;
+            }
+            String enteredCode = code.getText().toString().trim();
+            if (!SaveSync.validCode(enteredCode)) {
+                code.setError(textContext.getString(R.string.launcher_sync_code_invalid));
+                return;
+            }
+            getPreferences(0).edit().putString("syncIp", address.getHostAddress()).apply();
+            dialog.dismiss();
+            transfers.startSync(this, address, enteredCode);
+        });
+    }
+
+    private void showSyncConflict(SyncConflict conflict) {
+        if (conflict == null || syncConflictDialog != null || !resumed)
+            return;
+        DateFormat format = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM,
+            new Locale(english.isChecked() ? "en" : "ru"));
+        String phoneDate = format.format(new Date(conflict.phone.modified));
+        String pcDate = format.format(new Date(conflict.pc.modified));
+        syncConflictDialog = new AlertDialog.Builder(this)
+            .setTitle(conflict.phone.name)
+            .setMessage(textContext.getString(R.string.launcher_sync_conflict, phoneDate, pcDate))
+            .setPositiveButton(textContext.getString(R.string.launcher_sync_use_phone),
+                (dialog, button) -> chooseSyncVersion(conflict, SaveSync.Choice.PHONE))
+            .setNegativeButton(textContext.getString(R.string.launcher_sync_use_pc),
+                (dialog, button) -> chooseSyncVersion(conflict, SaveSync.Choice.PC))
+            .setNeutralButton(textContext.getString(R.string.launcher_sync_skip),
+                (dialog, button) -> chooseSyncVersion(conflict, SaveSync.Choice.SKIP))
+            .setCancelable(false)
+            .show();
+    }
+
+    private void chooseSyncVersion(SyncConflict conflict, SaveSync.Choice choice) {
+        syncConflictDialog = null;
+        transfers.resolveSyncConflict(conflict, choice);
     }
 
     @Override
@@ -345,6 +507,10 @@ public final class LauncherActivity extends Activity {
     @Override
     protected void onPause() {
         resumed = false;
+        if (syncConflictDialog != null) {
+            syncConflictDialog.dismiss();
+            syncConflictDialog = null;
+        }
         if (confirmation != null) {
             confirmation.dismiss();
             confirmation = null;

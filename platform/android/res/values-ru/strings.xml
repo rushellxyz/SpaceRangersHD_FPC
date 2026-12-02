@@ -64,4 +64,18 @@
   <string name="launcher_error_invalid_backup_path">Недопустимый путь в архиве сохранений: %1$s</string>
   <string name="launcher_error_damaged_backup">В архиве повреждён файл: %1$s</string>
   <string name="launcher_error_empty_backup">В архиве нет пользовательских файлов для восстановления.</string>
+  <string name="launcher_sync">Синхронизировать сохранения</string>
+  <string name="launcher_sync_address">IPv4-адрес компьютера</string>
+  <string name="launcher_sync_code">Код синхронизации</string>
+  <string name="launcher_sync_help">Запустите игру на компьютере. Введите его локальный IP и код из заголовка окна игры или терминала.</string>
+  <string name="launcher_sync_address_invalid">Введите IPv4-адрес, например 192.168.1.10.</string>
+  <string name="launcher_sync_code_invalid">Введите 12 символов кода с компьютера.</string>
+  <string name="launcher_sync_running">Синхронизация сохранений…</string>
+  <string name="launcher_sync_finished">Синхронизация завершена. Скопировано сохранений: %1$s.</string>
+  <string name="launcher_sync_failed">Ошибка синхронизации: %1$s</string>
+  <string name="launcher_sync_interrupted">Синхронизация прервана. Запустите её снова, чтобы скопировать оставшиеся сохранения.</string>
+  <string name="launcher_sync_conflict">У сохранений с таким именем разное содержимое. Выберите версию, которую нужно оставить на обоих устройствах.\n\nТелефон: %1$s\nКомпьютер: %2$s</string>
+  <string name="launcher_sync_use_phone">Телефон</string>
+  <string name="launcher_sync_use_pc">Компьютер</string>
+  <string name="launcher_sync_skip">Пропустить</string>
 </resources>

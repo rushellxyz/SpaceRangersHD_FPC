@@ -586,7 +586,12 @@ begin
   begin
     if not IsSlotEmpty(SelectedSlot) then
     begin
-      SysUtils.DeleteFile(NativeGamePath(AnsiString(PSMSlot(Slots[SelectedSlot]).FileName)));
+      LockGameSaveFiles;
+      try
+        SysUtils.DeleteFile(NativeGamePath(AnsiString(PSMSlot(Slots[SelectedSlot]).FileName)));
+      finally
+        UnlockGameSaveFiles;
+      end;
       PSMSlot(Slots[SelectedSlot]).FileName := '';
     end;
     FileName := TrimWideString((GetByName('Slot' + IntToStr(SelectedSlot) + 'Edit') as TEditGI).Text);
@@ -623,7 +628,12 @@ begin
         WasAutoSave := True
       else
         WasAutoSave := False;
-      SysUtils.DeleteFile(NativeGamePath(AnsiString(PSMSlot(Slots[SelectedSlot]).FileName)));
+      LockGameSaveFiles;
+      try
+        SysUtils.DeleteFile(NativeGamePath(AnsiString(PSMSlot(Slots[SelectedSlot]).FileName)));
+      finally
+        UnlockGameSaveFiles;
+      end;
       if SysUtils.FileExists(NativeGamePath(GetSaveConfigPath(PSMSlot(Slots[SelectedSlot]).FileName))) then
         SysUtils.DeleteFile(NativeGamePath(AnsiString(GetSaveConfigPath(PSMSlot(Slots[SelectedSlot]).FileName))));
       if WasAutoSave then

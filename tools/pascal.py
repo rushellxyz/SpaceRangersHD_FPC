@@ -213,6 +213,7 @@ def pascal_flags(release: bool, *platform_paths: Path) -> list[str]:
     search_paths = [
         *platform_paths,
         ROOT / "platform",
+        ROOT / "vendor/fpc/packages/hash/src",
         ROOT / "vendor/fpc/packages/oggvorbis/src",
         ROOT / "vendor/fpc/packages/fcl-image/src",
         ROOT / "vendor/fpc/packages/pasjpeg/src",

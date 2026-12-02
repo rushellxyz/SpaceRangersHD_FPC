@@ -38,6 +38,9 @@ uses
   DateUtils,
   GameWindow,
   GameSystem,
+{$IF Defined(MSWINDOWS) or (Defined(DARWIN) and not Defined(SRHD_IOS)) or (Defined(LINUX) and not Defined(ANDROID))}
+  GameSaveSync,
+{$ENDIF}
   GameDiagnostics,
   GameBuildInfo,
   GlobalsV,
@@ -788,7 +791,16 @@ begin
 {$IFDEF MSWINDOWS}
     LogGameMessage(gllInfo, 'startup', 'Executable image base=$' + IntToHex(PtrUInt(GetModuleHandle(nil)), SizeOf(Pointer) * 2));
 {$ENDIF}
+{$IF Defined(MSWINDOWS) or (Defined(DARWIN) and not Defined(SRHD_IOS)) or (Defined(LINUX) and not Defined(ANDROID))}
+    StartGameSaveSync(GetGameUserDirectory);
+    try
+      RunGameSession;
+    finally
+      StopGameSaveSync;
+    end;
+{$ELSE}
     RunGameSession;
+{$ENDIF}
   except
     // Covers failures before assets/configuration or a native window exists.
     Report := CaptureGameException('Application startup');

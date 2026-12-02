@@ -65,4 +65,18 @@
   <string name="launcher_error_invalid_backup_path">Unsupported save archive path: %1$s</string>
   <string name="launcher_error_damaged_backup">The archive contains a damaged file: %1$s</string>
   <string name="launcher_error_empty_backup">The archive contains no user files to restore.</string>
+  <string name="launcher_sync">Sync saves</string>
+  <string name="launcher_sync_address">PC IPv4 address</string>
+  <string name="launcher_sync_code">Sync code</string>
+  <string name="launcher_sync_help">Start the game on the PC. Enter its local IP and the code shown in the game window title or terminal.</string>
+  <string name="launcher_sync_address_invalid">Enter an IPv4 address, for example 192.168.1.10.</string>
+  <string name="launcher_sync_code_invalid">Enter the 12-character code from the PC.</string>
+  <string name="launcher_sync_running">Syncing saves…</string>
+  <string name="launcher_sync_finished">Sync complete. Saves copied: %1$s.</string>
+  <string name="launcher_sync_failed">Sync failed: %1$s</string>
+  <string name="launcher_sync_interrupted">Sync was interrupted. Start it again to copy remaining saves.</string>
+  <string name="launcher_sync_conflict">Different saves have this name. Choose the version to keep on both devices.\n\nPhone: %1$s\nPC: %2$s</string>
+  <string name="launcher_sync_use_phone">Phone</string>
+  <string name="launcher_sync_use_pc">PC</string>
+  <string name="launcher_sync_skip">Skip</string>
 </resources>

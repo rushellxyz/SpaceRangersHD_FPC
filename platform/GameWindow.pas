@@ -106,6 +106,9 @@ uses
   Math,
   GameTouch,
   GameSystem,
+{$IF Defined(MSWINDOWS) or (Defined(DARWIN) and not Defined(SRHD_IOS)) or (Defined(LINUX) and not Defined(ANDROID))}
+  GameSaveSync,
+{$ENDIF}
   GameDiagnostics,
   GameSDLDiagnostics,
   URIParser;
@@ -688,6 +691,10 @@ begin
         GameSDLWindow := SDL_CreateWindow('Rangers', SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, WindowSize.X, WindowSize.Y, Flags);
         if GameSDLWindow = nil then
           RaiseGameSDLError(Format('SDL_CreateWindow(%dx%d points, flags=$%s)', [WindowSize.X, WindowSize.Y, IntToHex(Flags, 8)]));
+{$IF Defined(MSWINDOWS) or (Defined(DARWIN) and not Defined(SRHD_IOS)) or (Defined(LINUX) and not Defined(ANDROID))}
+        if GameSaveSyncCode <> '' then
+          SetGameWindowTitle('Rangers — Sync: ' + UTF8Decode(GameSaveSyncCode));
+{$ENDIF}
         Flags := SDL_RENDERER_ACCELERATED or SDL_RENDERER_TARGETTEXTURE;
         if VSync then
           Flags := Flags or SDL_RENDERER_PRESENTVSYNC;

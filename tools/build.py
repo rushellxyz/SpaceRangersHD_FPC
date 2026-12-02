@@ -6,7 +6,6 @@ import json
 import os
 import plistlib
 import shlex
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -53,7 +52,7 @@ def build_macos(config: BuildConfig, rebuild: bool) -> Path:
     changed = not copy_stamp.matches(copy_state, libraries / "libokgf.dylib")
     if changed:
         with copy_stamp.recording(copy_state):
-            shutil.copy2(native / "libokgf.dylib", libraries)
+            copy_if_changed(native / "libokgf.dylib", libraries / "libokgf.dylib")
     paszlib = build_paszlib(work, compiler, compiler_flags, rebuild, "-Aclang-llvm-darwin")
     changed = compile_pascal(work, [
         compiler, *compiler_flags, *pascal_flags(config.release, paszlib), "-Aclang-llvm-darwin",
@@ -87,6 +86,7 @@ def package_macos(config: BuildConfig, changed: bool) -> None:
             "CFBundleVersion": "1",
             "NSHighResolutionCapable": True,
             "LSMinimumSystemVersion": "11.0",
+            "NSLocalNetworkUsageDescription": "Sync game saves with the Android launcher on your local network.",
         }
     )
     info_file = app / "Contents/Info.plist"
