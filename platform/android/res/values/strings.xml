@@ -70,7 +70,7 @@
   <string name="launcher_sync_code">Sync code</string>
   <string name="launcher_sync_help">Start the game on the PC. Enter its local IP and the code shown in the game window title or terminal.</string>
   <string name="launcher_sync_address_invalid">Enter an IPv4 address, for example 192.168.1.10.</string>
-  <string name="launcher_sync_code_invalid">Enter the 12-character code from the PC.</string>
+  <string name="launcher_sync_code_invalid">Enter the six-digit code from the PC.</string>
   <string name="launcher_sync_running">Syncing saves…</string>
   <string name="launcher_sync_finished">Sync complete. Saves copied: %1$s.</string>
   <string name="launcher_sync_failed">Sync failed: %1$s</string>

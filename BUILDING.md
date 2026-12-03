@@ -109,7 +109,7 @@ same key. Release symbols are in `build/android-symbols/<build-id>/`.
 ### Sync saves with a desktop computer
 
 Start the game on Windows, macOS, or Linux and leave it running. The game
-listens on TCP port `10255` and shows its sync code in the window title,
+listens on TCP port `10255` and shows its six-digit sync code in the window title,
 terminal, and game log.
 On the same local network, open the Android launcher, select **Sync saves**,
 and enter the PC's local IPv4 address and the code. The code changes each time

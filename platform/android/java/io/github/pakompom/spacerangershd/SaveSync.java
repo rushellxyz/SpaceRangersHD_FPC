@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit;
 
 /** Copies save slots over the local network with one atomic replacement per slot. */
 final class SaveSync {
+    static final int CODE_LENGTH = 6;
     private static final int PORT = 10255, BUFFER_SIZE = 65536, MAX_SAVES = 4096;
     private static final long MAX_SAVE_SIZE = 256L * 1024 * 1024;
     private static final String PROTOCOL = "RANGERS-SYNC-1";
@@ -109,7 +110,7 @@ final class SaveSync {
     }
 
     static boolean validCode(String code) {
-        return code.matches("[0-9A-Fa-f]{12}");
+        return code.length() == CODE_LENGTH && code.matches("[0-9]+");
     }
 
     private static boolean validName(String name) {

@@ -12,6 +12,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
+import android.text.InputFilter;
+import android.text.InputType;
+import android.text.method.DigitsKeyListener;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.*;
@@ -434,16 +437,16 @@ public final class LauncherActivity extends Activity {
         fields.setPadding(padding, 0, padding, 0);
         EditText ip = new EditText(this);
         ip.setHint(textContext.getString(R.string.launcher_sync_address));
-        ip.setInputType(android.text.InputType.TYPE_CLASS_TEXT |
-                        android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        ip.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         ip.setSingleLine();
         ip.setText(getPreferences(0).getString("syncIp", ""));
         fields.addView(ip);
         EditText code = new EditText(this);
         code.setHint(textContext.getString(R.string.launcher_sync_code));
-        code.setInputType(android.text.InputType.TYPE_CLASS_TEXT |
-                          android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
         code.setSingleLine();
+        code.setKeyListener(DigitsKeyListener.getInstance("0123456789"));
+        code.setRawInputType(InputType.TYPE_CLASS_NUMBER);
+        code.setFilters(new InputFilter[] { new InputFilter.LengthFilter(SaveSync.CODE_LENGTH) });
         fields.addView(code);
         AlertDialog dialog = new AlertDialog.Builder(this)
             .setTitle(textContext.getString(R.string.launcher_sync))

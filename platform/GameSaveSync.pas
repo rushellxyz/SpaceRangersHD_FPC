@@ -16,6 +16,7 @@ uses
 
 const
   SyncPort = 10255;
+  CodeRange = 1000000;
   MaxSaveSize = 256 * 1024 * 1024;
   MaxSaves = 4096;
   BufferSize = 65536;
@@ -50,8 +51,8 @@ type
   TSaveSyncServer = class(TThread)
   private
     Listener, Client: PtrInt;
-    Directory, Code: UTF8String;
-    Deadline: QWord;
+    Directory, Code, UploadSuffix: UTF8String;
+    Deadline, NextCodeAttempt: QWord;
     procedure Transfer(Data: PByte; Count: SizeInt; Writing: Boolean);
     function ReadNumber(Bytes: Integer): QWord;
     procedure WriteNumber(Value: QWord; Bytes: Integer);
@@ -94,15 +95,22 @@ constructor TSaveSyncServer.Create(const SaveDirectory: UnicodeString);
 var
   Bytes: array[0..5] of Byte;
   Value: Byte;
+  CodeValue: Cardinal;
   Error: Integer;
 begin
   inherited Create(True);
   Listener := InvalidHandle;
   Directory := UTF8Encode(IncludeTrailingPathDelimiter(SaveDirectory));
+  // Reject the incomplete final range so each six-digit code is equally likely.
+  repeat
+    if sr_sync_random(@CodeValue, SizeOf(CodeValue)) = 0 then
+      raise EInOutError.Create('Cannot generate save sync code');
+  until QWord(CodeValue) < ((QWord(High(Cardinal)) + 1) div CodeRange) * CodeRange;
+  Code := Format('%.6d', [CodeValue mod CodeRange]);
   if sr_sync_random(@Bytes, SizeOf(Bytes)) = 0 then
-    raise EInOutError.Create('Cannot generate save sync code');
+    raise EInOutError.Create('Cannot generate save sync upload identifier');
   for Value in Bytes do
-    Code := Code + IntToHex(Value, 2);
+    UploadSuffix := UploadSuffix + IntToHex(Value, 2);
   Listener := sr_sync_listen(SyncPort, Error);
   if Listener = InvalidHandle then
     raise EInOutError.CreateFmt('Cannot listen on port %d (socket error %d)', [SyncPort, Error]);
@@ -343,7 +351,7 @@ begin
     raise EInOutError.Create('Invalid save size or timestamp');
   if not ForceDirectories(UTF8Decode(Directory)) then
     raise EInOutError.Create('Cannot create PC save folder');
-  Temporary := Directory + '.sync-upload-' + Code;
+  Temporary := Directory + '.sync-upload-' + UploadSuffix;
   FileHandle := sr_sync_create_file(PAnsiChar(Temporary));
   if FileHandle = InvalidHandle then
     raise EInOutError.Create('Cannot create temporary PC save');
@@ -397,13 +405,19 @@ end;
 procedure TSaveSyncServer.Serve;
 var
   Command: QWord;
-  Name, Expected, Hash: UTF8String;
+  EnteredCode, Name, Expected, Hash: UTF8String;
   Modified, Size: Int64;
 begin
   if ReadText(16) <> 'RANGERS-SYNC-1' then
     raise EInOutError.Create('Incompatible save sync version');
-  if UpperCase(ReadText(32)) <> Code then
+  EnteredCode := ReadText(32);
+  if GetTickCount64 < NextCodeAttempt then
+    raise EInOutError.Create('Wait a second before retrying the sync code');
+  if EnteredCode <> Code then
+  begin
+    NextCodeAttempt := GetTickCount64 + 1000;
     raise EInOutError.Create('Invalid PC sync code');
+  end;
   Deadline := GetTickCount64 + 120000;
   Command := ReadNumber(1);
   if Command = 1 then
