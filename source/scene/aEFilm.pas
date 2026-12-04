@@ -230,6 +230,8 @@ type
     CameraAnchor: TPointF;
     ForceCameraMovement: Boolean;
     ObjectInfo: TObject;
+    PlayerHullPointsAfterTurn: Integer;
+    PlayerHullCapacityAfterTurn: Integer;
     constructor Create;
     destructor Destroy; override;
     procedure Clear;
@@ -384,6 +386,8 @@ begin
   end;
   DataBuffers.Clear;
   CameraEventCount := 0;
+  PlayerHullPointsAfterTurn := 0;
+  PlayerHullCapacityAfterTurn := 0;
 end;
 
 procedure TEFilm.ReserveCameraEventSlot;

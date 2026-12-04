@@ -63,6 +63,7 @@ uses
   GlobalsV,
   GR_Main,
   aGalaxy,
+  aItem,
   aPlayer,
   aShip,
   aGalaxyStruct;
@@ -107,6 +108,7 @@ procedure ProcessPlayerStarTurn;
 var
   RecordFilm: Boolean;
   Stage: Integer;
+  Hull: THull;
 begin
   Stage := 0;
   try
@@ -124,6 +126,15 @@ begin
     Stage := 3;
     Galaxy.TransferShipsInTransit;
     Stage := 4;
+    if RecordFilm and (GetPlayer <> nil) then
+    begin
+      Hull := GetPlayer.GetHull;
+      if Hull <> nil then
+      begin
+        PrimaryFilm.PlayerHullPointsAfterTurn := Hull.HullPoints;
+        PrimaryFilm.PlayerHullCapacityAfterTurn := Hull.Weight;
+      end;
+    end;
     PlayerStarDayPrepared := False;
   except
     on E: Exception do

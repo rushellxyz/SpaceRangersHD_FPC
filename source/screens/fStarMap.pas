@@ -11,6 +11,7 @@ uses
   EC_BlockPar,
   EC_Struct,
   GI_Circle,
+  GI_Frame,
   GI_GraphBuf,
   GI_GraphButton,
   GI_Image,
@@ -55,11 +56,17 @@ type
     TouchItemId, TouchItemTurn: Integer;
     TouchItemStar: TStar;
     TouchItemWasPickupTarget: Boolean;
+    HullStatusPanel: TPanelGI;
+    HullStatusFill: TFrameGI;
+    HullStatusText: TLabelGI;
+    HullStatusPoints, HullStatusCapacity: Integer;
     procedure ApplySpaceZoom(Scale: Double);
     procedure UpdateSpaceZoom;
     function TouchItemInspectionEnabled: Boolean;
     function TouchItemSelectionValid: Boolean;
     procedure ClearTouchItem;
+    procedure CreateHullStatus(ModsLabel: TLabelGI);
+    procedure RefreshHullStatus;
   public
     LoadPanel: TfPanelLoad;
     Mode: TStarMapMode;
@@ -553,6 +560,7 @@ var
   HudSize, HudOffset: TPoint;
   HudExtraWidth, HudExtraHeight: Integer;
   HudScale: Single;
+  ModsLabel: TLabelGI;
 
   procedure PlaceHud(Control: TObjectGI; X, Y: Integer);
   begin
@@ -590,7 +598,9 @@ begin
     PlaceHud(FindByNameRecursive('MapPanelA'), HudExtraWidth div 2, -HudExtraHeight div 2);
     PlaceHud(FindByNameRecursive('MapPanelA').NextSibling, HudExtraWidth div 2, -HudExtraHeight div 2);
     PlaceHud(FindByNameRecursive('FPS'), 0, -HudExtraHeight div 2);
-    PlaceHud(FindByNameRecursive('Mods'), 0, -HudExtraHeight div 2);
+    ModsLabel := FindByNameRecursive('Mods') as TLabelGI;
+    PlaceHud(ModsLabel, 0, -HudExtraHeight div 2);
+    CreateHullStatus(ModsLabel);
     with FindByNameRecursive('PanelMain') do
     begin
       SetPosition(Classes.Point(-(GameScreenWidth shr 1), -(GameScreenHeight shr 1)));
@@ -1643,6 +1653,105 @@ begin
   end;
 end;
 
+// Not vanilla, but i neeed that health bar
+procedure TfStarMap.CreateHullStatus(ModsLabel: TLabelGI);
+const
+  BarWidth = 144;
+  BarHeight = 18;
+var
+  Anchor: TRect;
+  Track: TFrameGI;
+begin
+  Anchor := ModsLabel.GetLocalBounds;
+  HullStatusPanel := TPanelGI.Create(ModsLabel.Parent);
+  HullStatusPanel.SetName('PlayerHullStatus');
+  HullStatusPanel.SetDepth(ModsLabel.Depth);
+  HullStatusPanel.DisplayScale := ModsLabel.DisplayScale;
+  HullStatusPanel.SetPosition(Classes.Point((Anchor.Left + Anchor.Right - BarWidth) div 2, Anchor.Top));
+  HullStatusPanel.SetSize(Classes.Point(BarWidth, BarHeight));
+  HullStatusPanel.SetHitTestDisabled(True);
+
+  Track := TFrameGI.Create(HullStatusPanel);
+  Track.SetDepth(2);
+  Track.SetSize(HullStatusPanel.ClientSize);
+  Track.SetKind(fkRect);
+  Track.SetColor(CurrentPixelFormat.PackRgbBytes(60, 144, 173));
+  Track.SetFillColor(CurrentPixelFormat.PackRgbBytes(12, 26, 37));
+  Track.SetFill(True);
+  Track.SetHitTestDisabled(True);
+
+  HullStatusFill := TFrameGI.Create(HullStatusPanel);
+  HullStatusFill.SetDepth(1);
+  HullStatusFill.SetPosition(Classes.Point(2, 2));
+  HullStatusFill.SetFill(True);
+  HullStatusFill.SetHitTestDisabled(True);
+  HullStatusFill.SetActive(False);
+
+  HullStatusText := TLabelGI.Create(HullStatusPanel);
+  HullStatusText.SetSize(HullStatusPanel.ClientSize);
+  HullStatusText.SetFontName(NormalBoldFontName);
+  HullStatusText.SetTextAlignX(taxCenter);
+  HullStatusText.SetTextAlignY(tayCenterEx);
+  HullStatusText.SetTextColor(CurrentPixelFormat.PackRgbBytes(255, 255, 255));
+  HullStatusText.SetTextBorderColor(0);
+  HullStatusText.SetTextBorderWidth(1);
+  HullStatusText.SetHitTestDisabled(True);
+
+  HullStatusCapacity := 0;
+  ModsLabel.SetPosition(Classes.Point(ModsLabel.LocalPosition.X, ModsLabel.LocalPosition.Y + BarHeight + 4));
+end;
+
+procedure TfStarMap.RefreshHullStatus;
+var
+  Player: TPlayer;
+  Hull: THull;
+  Points, Capacity: Integer;
+  Fraction: Double;
+  Color: Cardinal;
+begin
+  Points := 0;
+  Capacity := HullStatusCapacity;
+  if Mode = smmTurnFilm then
+  begin
+    if SecondaryFilm.PlayerHullCapacityAfterTurn > 0 then
+    begin
+      Points := SecondaryFilm.PlayerHullPointsAfterTurn;
+      Capacity := SecondaryFilm.PlayerHullCapacityAfterTurn;
+    end
+    else if GetPlayer <> nil then
+      Exit;
+  end
+  else
+  begin
+    Player := GetPlayer;
+    if Player <> nil then
+    begin
+      Hull := Player.GetHull;
+      if Hull <> nil then
+      begin
+        Points := Hull.HullPoints;
+        Capacity := Hull.Weight;
+      end;
+    end;
+  end;
+  if (Capacity <= 0) or ((Points = HullStatusPoints) and (Capacity = HullStatusCapacity)) then
+    Exit;
+
+  HullStatusPoints := Points;
+  HullStatusCapacity := Capacity;
+  Fraction := EnsureRange(Points / Capacity, 0.0, 1.0);
+  if Fraction <= 0.25 then
+    Color := CurrentPixelFormat.PackRgbBytes(169, 49, 49)
+  else if Fraction <= 0.5 then
+    Color := CurrentPixelFormat.PackRgbBytes(151, 85, 28)
+  else
+    Color := CurrentPixelFormat.PackRgbBytes(25, 109, 123);
+  HullStatusFill.SetFillColor(Color);
+  HullStatusFill.SetSize(Classes.Point(Round(Fraction * (HullStatusPanel.ClientSize.X - 4)), HullStatusPanel.ClientSize.Y - 4));
+  HullStatusFill.SetActive(Fraction > 0);
+  HullStatusText.SetText(IntToStr(Points) + ' / ' + IntToStr(Capacity));
+end;
+
 procedure TfStarMap.RefreshScoreModsLabel;
 var
   Text: WideString;
@@ -2612,6 +2721,7 @@ var
   Scale: Single;
 begin
   UpdateSpaceZoom;
+  RefreshHullStatus;
   if (TouchItem <> nil) and not TouchItemSelectionValid then
     ClearTouchItem;
   Stage := 0;
