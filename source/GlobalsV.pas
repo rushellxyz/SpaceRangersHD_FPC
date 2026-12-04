@@ -243,6 +243,8 @@ var
 
   ViewFollowShip: Boolean = True;
 
+  AutoShootAsteroids: Boolean = True;
+
   ActionDoubleClick: Boolean = True;
 
   GalaxyMapFontChoice: TGalaxyMapFontChoice = gmfNormalBold;

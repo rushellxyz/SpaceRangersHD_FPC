@@ -154,6 +154,7 @@ type
     procedure SaveToBlock(Block: TBlockParEC); override;
     procedure LoadFromBlock(Block: TBlockParEC); override;
     procedure NextDay; override;
+    procedure AimFreeWeaponsAtNearestAsteroid;
     function CalculateSpeed: Integer; override;
     procedure RefreshCurrentStanding; override;
     constructor Create;
@@ -262,6 +263,7 @@ implementation
 uses
   GameDiagnostics,
   GI_MessageLoop,
+  aAsteroid,
   aNormalShip,
   SysUtils,
   GR_Main,
@@ -1485,6 +1487,39 @@ begin
   HomePlanet.ChangeRelationToRanger(GetPlayer, 100);
   for I := 1 to 24 do
     StatusEffectSourceNames[TCaptainHealthEffect(I)] := '';
+end;
+
+procedure TPlayer.AimFreeWeaponsAtNearestAsteroid;
+var
+  Index: Integer;
+  Asteroid, NearestAsteroid: TAsteroid;
+  DistanceSquared, NearestDistanceSquared: Single;
+  Weapon: TWeapon;
+begin
+  if not InNormalSpace or (WeaponCount = 0) or (CurrentStar.Asteroids.Count = 0) then
+    Exit;
+
+  NearestAsteroid := CurrentStar.Asteroids[0];
+  NearestDistanceSquared := PointDistanceSquared(Position, NearestAsteroid.Position);
+  for Index := 1 to CurrentStar.Asteroids.Count - 1 do
+  begin
+    Asteroid := CurrentStar.Asteroids[Index];
+    DistanceSquared := PointDistanceSquared(Position, Asteroid.Position);
+    if DistanceSquared < NearestDistanceSquared then
+    begin
+      NearestAsteroid := Asteroid;
+      NearestDistanceSquared := DistanceSquared;
+    end;
+  end;
+
+  for Index := 1 to WeaponCount do
+  begin
+    Weapon := Weapons[Index];
+    if IsEquipmentUsable(Weapon) and (Weapon.Target = nil)
+        and not (Weapon.GetWeaponInfo.ShotType in [wstTorpedo..wstRocket])
+        and (NearestDistanceSquared <= Sqr(Single(GetWeaponActionRange(Weapon)))) then
+      Weapon.Target := NearestAsteroid;
+  end;
 end;
 
 procedure TPlayer.NextDay;

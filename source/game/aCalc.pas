@@ -27,6 +27,10 @@ procedure QueuePlayerStarPreparation;
 
 implementation
 
+uses
+  aPlayer,
+  GlobalsV;
+
 procedure WaitForTurnCalculationUI;
 begin
   WaitForTurnCalculation;
@@ -56,6 +60,8 @@ end;
 
 procedure QueuePlayerStarTurnCalculation;
 begin
+  if AutoShootAsteroids and (GetPlayer <> nil) then
+    GetPlayer.AimFreeWeaponsAtNearestAsteroid;
   StartPlayerStarTurnCalculation;
 end;
 

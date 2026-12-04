@@ -931,6 +931,9 @@ begin
     DoNotChangeMusicInBattle := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('DoNotChangeMusicInBattle'));
   if UserSettingsConfig.CountParamsByPath('ViewFollowShip') > 0 then
     ViewFollowShip := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('ViewFollowShip'));
+  AutoShootAsteroids := True;
+  if UserSettingsConfig.CountParamsByPath('AutoShootAsteroids') > 0 then
+    AutoShootAsteroids := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('AutoShootAsteroids'));
   if UserSettingsConfig.CountParamsByPath('ViewPathLength') > 0 then
     ViewPathLength := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('ViewPathLength'));
   if UserSettingsConfig.CountParamsByPath('TurnSaveStep') > 0 then

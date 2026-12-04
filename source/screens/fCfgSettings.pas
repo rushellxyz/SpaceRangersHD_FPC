@@ -374,6 +374,9 @@ begin
   AddOptionLabel('ViewFollowShip', LocalizedText('FormCfgSettings.ViewFollowShip'), False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), ViewFollowShip, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not ViewFollowShip, False);
+  AddOptionLabel('AutoShootAsteroids', OptionCaption('AutoShootAsteroids', 'Auto-fire at asteroids', 'Автострельба по астероидам'), False);
+  AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), AutoShootAsteroids, False);
+  AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not AutoShootAsteroids, False);
   if HardwareRenderingEnabled then
   begin
     ValueLabel :=
@@ -1955,6 +1958,8 @@ begin
   UserSettingsConfig.SetOrAddParam('RightClickOnShip', WideString(IntToStr(RightClickOnShip)));
   ViewFollowShip := Boolean(GetOptionValue('ViewFollowShip'));
   UserSettingsConfig.SetOrAddParam('ViewFollowShip', BoolToWideString(ViewFollowShip));
+  AutoShootAsteroids := Boolean(GetOptionValue('AutoShootAsteroids'));
+  UserSettingsConfig.SetOrAddParam('AutoShootAsteroids', BoolToWideString(AutoShootAsteroids));
   if HardwareRenderingEnabled then
   begin
     SpaceZoomPercent := GetOptionValue('SpaceZoomPercent');

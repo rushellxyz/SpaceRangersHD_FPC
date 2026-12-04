@@ -9,3 +9,4 @@ All changes so far:
  - Saves sync, opening a game on PC starts a tcp server on 10255 and revelas code in window title, on android choose sync save, enter computer ip and code - copies saves from phone to computer and from computer to phones, chooses newest autosave and turnsave
  - Fixed crash caused by 24-bit PCM sound, idk random mod from universe uses it in `Sound.MusashiGunCharge`
  - Health bar in top of screen, displays your current and maximum health, updates on begining and ending of turn, during turn animation (begining of turn) shows health by end of turn minus droid, after turn ends updates and displays plus droid heal (TODO test how that looks like in auto battle turn skip?)
+ - Auto shoot at asteroids - enabled by default (can be disabled in settings), free non-rocket weapons will get aimed at asteroids
