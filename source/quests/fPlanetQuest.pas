@@ -23,25 +23,35 @@ type
 
   TfPlanetQuest = class;
 
-  TfQuestA = class;
-
   TQuestChoiceEvent = procedure(Value: Integer) of object;
 
-  TfQuestA = class(TObject)
+  TQuestChoiceState = record
+    Text: WideString;
     Callback: TQuestChoiceEvent;
     Value: Integer;
-    constructor Create;
-    destructor Destroy; override;
   end;
+
+  TQuestCheckpoint = record
+    State: TTextQuestState;
+    Choices: array of TQuestChoiceState;
+    Text, Picture, Parameters, Music: WideString;
+    DaysElapsed, PlayerMoney, StyleIndex: Integer;
+  end;
+
+  TQuestCheckpointStatus = (qcsAvailable, qcsSaved, qcsUsed);
 
   TfPlanetQuest = class(TMessageLoopGI)
     QuestName: WideString;
     Quest: TTextQuest;
     CurrentDate: WideString;
     DaysElapsed: Integer;
+    QuestStartTurn: Integer;
+    CampaignDaysElapsed: Integer;
     CurrentPicture: WideString;
     MoneyLimitComplement: Cardinal;
     CurrentText: WideString;
+    CurrentParametersText: WideString;
+    CurrentQuestMusic: WideString;
     NextChoiceTop: Integer;
     ParameterPanelWidth: Integer;
     ParameterPanelHeight: Integer;
@@ -59,6 +69,9 @@ type
     ChoicePadding: Integer;
     ChoicesFinalized: Boolean;
     QuestId: Integer;
+    CheckpointButton: TGraphButtonGI;
+    Checkpoint: TQuestCheckpoint;
+    CheckpointStatus: TQuestCheckpointStatus;
     procedure OnOpen; override;
     procedure OnClose; override;
     procedure SelectMusic; override;
@@ -78,6 +91,10 @@ type
     procedure LoadQuestById(QuestId: Integer);
     procedure LoadQuestByName(const Name: WideString);
     procedure StartLoadedQuest;
+    procedure UpdateCheckpointButton;
+    procedure CheckpointClicked(Sender: TObjectGI);
+    procedure CaptureCheckpoint;
+    procedure RestoreCheckpoint;
     procedure ClearChoices;
     procedure AddChoice(Text: WideString; Value: Integer; Callback: TQuestChoiceEvent);
     procedure AddDisabledChoice(Text: WideString; Value: Integer; Callback: TQuestChoiceEvent);
@@ -89,7 +106,7 @@ type
     procedure DisabledChoiceMouseEnter(Sender: TObjectGI);
     procedure DisabledChoiceMouseLeave(Sender: TObjectGI);
     procedure DisabledChoiceMouseUp(Sender: TObjectGI; KeyState: Cardinal; Point: TPoint);
-    procedure FinishChoiceLayout;
+    procedure FinishChoiceLayout(Animate: Boolean = True);
     procedure AnimateTextPage(Timer: PCallbackTimerGI; UserData: PtrInt);
     procedure ClearParameterPanel;
     procedure AppendParameterText(Text: WideString);
@@ -158,6 +175,7 @@ uses
   Classes,
   Math,
   GI_GraphBuf,
+  GI_Frame,
   GI_ScrollBar,
   GI_Window,
   EC_Cache,
@@ -175,6 +193,7 @@ uses
   ThreadCalc,
   aCalc,
   ParameterClass,
+  QuestRandom,
   aConst,
   aGalaxy,
   aPlayer,
@@ -192,7 +211,16 @@ uses
   EventClass,
   aMyFunction;
 
+const
+  QuestChoiceIcon = '<Object=0,20,14,0>';
+  QuestCheckpointButtonWidth = 198;
+
 type
+  TQuestChoicePanel = class(TPanelGI)
+    Callback: TQuestChoiceEvent;
+    Value: Integer;
+  end;
+
   TQuestStatsActionGI = class(TGraphButtonGI)
   private
     Frame: TGraphBufGI; // Owned child; its buffer holds the button's composed skin.
@@ -272,16 +300,6 @@ begin
   if FixedBlock and (DisplayScale <> 1) and (Parent <> nil) then
     AbsolutePosition := ScaledChildPosition(Parent.GetChildAbsolutePosition(LocalPosition, PositionModeW), Point(0, 0), DisplayScale);
   inherited UpdateHitTestBounds;
-end;
-
-constructor TfQuestA.Create;
-begin
-  inherited Create;
-end;
-
-destructor TfQuestA.Destroy;
-begin
-  inherited Destroy;
 end;
 
 function TfPlanetQuest.GetTextBeforeDelimiter(const Text: WideString; Delimiter: WideChar): WideString;
@@ -396,22 +414,148 @@ begin
 end;
 
 procedure TfPlanetQuest.StartLoadedQuest;
+var
+  PreviousRandomState: PCardinal;
 begin
   ClearChoices;
   DaysElapsed := 0;
+  CampaignDaysElapsed := 0;
+  Checkpoint := Default(TQuestCheckpoint);
+  CheckpointStatus := qcsAvailable;
   if Quest.FormatVersion <= 1111111124 then
     ApplyLegacyPictureOverrides;
   if GetPlayer = nil then
-    CurrentDate := TrimWideString(Galaxy.FormatTurnDate(GalaxyWarmupTurns))
+    QuestStartTurn := GalaxyWarmupTurns
   else
-    CurrentDate := TrimWideString(Galaxy.FormatTurnDate(Galaxy.CurrentTurn));
+    QuestStartTurn := Galaxy.CurrentTurn;
   Quest.PlayerInterface := QuestPlayerInterface;
   ImportExternalParameters;
-  if GetPlayer = nil then
-    Quest.Start(-1, False)
-  else
-    Quest.Start(GetPlayer.Money, True);
+  Quest.RandomState := Cardinal(System.Random(Int64(High(Cardinal)) + 1));
+  PreviousRandomState := ActiveQuestRandomState;
+  ActiveQuestRandomState := @Quest.RandomState;
+  try
+    if GetPlayer = nil then
+      Quest.Start(-1, False)
+    else
+      Quest.Start(GetPlayer.Money, True);
+  finally
+    ActiveQuestRandomState := PreviousRandomState;
+  end;
   FinishChoiceLayout;
+  UpdateCheckpointButton;
+end;
+
+procedure TfPlanetQuest.UpdateCheckpointButton;
+begin
+  CheckpointButton.SetActive((Quest <> nil) and (CheckpointStatus <> qcsUsed));
+  if CheckpointStatus = qcsUsed then
+    Exit;
+  if LowerCaseWideString(SelectedLanguage) = 'russian' then
+  begin
+    if CheckpointStatus = qcsSaved then
+      CheckpointButton.SetCaption('Откат к чекпоинту')
+    else
+      CheckpointButton.SetCaption('Поставить чекпоинт');
+  end
+  else if CheckpointStatus = qcsSaved then
+    CheckpointButton.SetCaption('Restore checkpoint')
+  else
+    CheckpointButton.SetCaption('Set checkpoint');
+end;
+
+procedure TfPlanetQuest.CheckpointClicked(Sender: TObjectGI);
+begin
+  if (Quest = nil) or not ChoicesFinalized or (CheckpointStatus = qcsUsed) then
+    Exit;
+  WaitForTurnCalculationUI;
+  if ExitScreenLoop then
+    Exit;
+  if CheckpointStatus = qcsAvailable then
+  begin
+    CaptureCheckpoint;
+    CheckpointStatus := qcsSaved;
+  end
+  else
+  begin
+    CheckpointStatus := qcsUsed;
+    RestoreCheckpoint;
+    Checkpoint := Default(TQuestCheckpoint);
+  end;
+  UpdateCheckpointButton;
+  PostMouseMoveMessage;
+end;
+
+procedure TfPlanetQuest.CaptureCheckpoint;
+var
+  Child: TObjectGI;
+  Choice: TQuestChoicePanel;
+  LabelControl: TLabelGI;
+  I: Integer;
+begin
+  Quest.CaptureState(Checkpoint.State);
+  Checkpoint.DaysElapsed := DaysElapsed;
+  Checkpoint.StyleIndex := QuestStyleIndex;
+  Checkpoint.Text := CurrentText;
+  Checkpoint.Picture := CurrentPicture;
+  Checkpoint.Parameters := CurrentParametersText;
+  Checkpoint.Music := CurrentQuestMusic;
+  if GetPlayer <> nil then
+    Checkpoint.PlayerMoney := GetPlayer.Money;
+  SetLength(Checkpoint.Choices, ChoiceCount);
+  I := 0;
+  Child := GetByName('ActionListWindow').FirstChild;
+  while Child <> nil do
+  begin
+    if Child is TQuestChoicePanel then
+    begin
+      Choice := TQuestChoicePanel(Child);
+      LabelControl := Choice.FirstChild.NextSibling as TLabelGI;
+      Checkpoint.Choices[I].Text := Copy(LabelControl.GetText, Length(QuestChoiceIcon) + 1, MaxInt);
+      Checkpoint.Choices[I].Callback := Choice.Callback;
+      Checkpoint.Choices[I].Value := Choice.Value;
+      Inc(I);
+    end;
+    Child := Child.NextSibling;
+  end;
+end;
+
+procedure TfPlanetQuest.RestoreCheckpoint;
+var
+  Choice: TQuestChoiceState;
+  Text, OldColor, NewColor: WideString;
+begin
+  if PageAnimationTimer <> nil then
+  begin
+    CancelCallbackTimer(PageAnimationTimer);
+    PageAnimationTimer := nil;
+  end;
+  MobileStatsExpanded := False;
+  Quest.RestoreState(Checkpoint.State);
+  DaysElapsed := Checkpoint.DaysElapsed;
+  CurrentDate := TrimWideString(Galaxy.FormatTurnDate(QuestStartTurn + DaysElapsed));
+  if GetPlayer <> nil then
+    GetPlayer.SetMoney(Checkpoint.PlayerMoney);
+  ExportExternalParameters;
+
+  OldColor := GetTextColorTag(Checkpoint.StyleIndex);
+  NewColor := GetTextColorTag(QuestStyleIndex);
+  ClearChoices;
+  SetQuestText(ReplaceAllWideString(Checkpoint.Text, OldColor, NewColor));
+  SetQuestPicture(Checkpoint.Picture);
+  ClearParameterPanel;
+  AppendParameterText(ReplaceAllWideString(Checkpoint.Parameters, OldColor, NewColor));
+  LayoutParameterPanel;
+  if Checkpoint.Music <> CurrentQuestMusic then
+    QuestPlayerInterface.PlayMusic(Checkpoint.Music);
+  for Choice in Checkpoint.Choices do
+  begin
+    Text := ReplaceAllWideString(Choice.Text, OldColor, NewColor);
+    if Assigned(Choice.Callback) then
+      AddChoice(Text, Choice.Value, Choice.Callback)
+    else
+      AddDisabledChoice(Text, 0, IgnoreChoice);
+  end;
+  FinishChoiceLayout(False);
 end;
 
 procedure TfPlanetQuest.ClearChoices;
@@ -437,9 +581,8 @@ procedure TfPlanetQuest.AddChoice(Text: WideString; Value: Integer; Callback: TQ
 var
   Owner: TPanelScrollBarGI;
   Skip: Integer;
-  Panel: TPanelGI;
+  Panel: TQuestChoicePanel;
   Highlight: TImageGI;
-  Choice: TfQuestA;
   Path: WideString;
   TextLabel: TLabelGI;
 begin
@@ -453,11 +596,9 @@ begin
   if Skip > 0 then
     Text := Copy(Text, Skip + 1, Length(Text) - Skip);
   Owner := GetByName('ActionListWindow') as TPanelScrollBarGI;
-  Choice := TfQuestA.Create;
-  Choice.Callback := Callback;
-  Choice.Value := Value;
-  Panel := TPanelGI.Create(Owner);
-  Panel.UserValue := PtrInt(Choice);
+  Panel := TQuestChoicePanel.Create(Owner);
+  Panel.Callback := Callback;
+  Panel.Value := Value;
   Panel.SetName(IntToStr(ChoiceCount));
   Panel.SetPosition(Classes.Point(0, NextChoiceTop));
   Panel.SetSize(Classes.Point(Owner.ClientSize.X, 20));
@@ -488,7 +629,7 @@ begin
   TextLabel.SetWordWrapEnabled(True);
   TextLabel.SetTextAlignX(taxLeft);
   TextLabel.SetTextAlignY(tayAuto);
-  TextLabel.SetText('<Object=0,20,14,0>' + Text);
+  TextLabel.SetText(QuestChoiceIcon + Text);
   TextLabel.SetPositionModeW(True);
   TextLabel.SetActive(True);
   TextLabel.CreateEmbeddedControl := CreateChoiceInlineObject;
@@ -524,7 +665,7 @@ begin
   Text := RemoveMatchingTextTagsW(Text, 'color', 'COLOR');
   Text := RemoveMatchingTextTagsW(Text, '/color', '/COLOR');
   Owner := GetByName('ActionListWindow') as TPanelScrollBarGI;
-  Panel := TPanelGI.Create(Owner);
+  Panel := TQuestChoicePanel.Create(Owner);
   Panel.SetName(IntToStr(ChoiceCount));
   Panel.SetPosition(Classes.Point(0, NextChoiceTop));
   Panel.SetSize(Classes.Point(Owner.ClientSize.X, 20));
@@ -555,7 +696,7 @@ begin
   TextLabel.SetWordWrapEnabled(True);
   TextLabel.SetTextAlignX(taxLeft);
   TextLabel.SetTextAlignY(tayAuto);
-  TextLabel.SetText('<Object=0,20,14,0>' + Text);
+  TextLabel.SetText(QuestChoiceIcon + Text);
   TextLabel.SetPositionModeW(False);
   TextLabel.SetActive(True);
   TextLabel.UserState := 1;
@@ -617,18 +758,24 @@ end;
 
 procedure TfPlanetQuest.ChoiceMouseUp(Sender: TObjectGI; KeyState: Cardinal; Point: TPoint);
 var
-  Choice: TfQuestA;
+  Callback: TQuestChoiceEvent;
+  Value: Integer;
+  PreviousRandomState: PCardinal;
 begin
   if Galaxy <> nil then
     Galaxy.CheckIntegrityChecksum(163);
-  Choice := TfQuestA(Sender.UserValue);
-  Sender.UserValue := 0;
+  Callback := TQuestChoicePanel(Sender).Callback;
+  Value := TQuestChoicePanel(Sender).Value;
   ClearChoices;
-  if Choice <> nil then
+  if Assigned(Callback) then
   begin
-    if Assigned(Choice.Callback) then
-      Choice.Callback(Choice.Value);
-    Choice.Free;
+    PreviousRandomState := ActiveQuestRandomState;
+    ActiveQuestRandomState := @Quest.RandomState;
+    try
+      Callback(Value);
+    finally
+      ActiveQuestRandomState := PreviousRandomState;
+    end;
   end;
   FinishChoiceLayout;
   if Galaxy <> nil then
@@ -701,7 +848,7 @@ begin
   end;
 end;
 
-procedure TfPlanetQuest.FinishChoiceLayout;
+procedure TfPlanetQuest.FinishChoiceLayout(Animate: Boolean);
 var
   Panel: TPanelScrollBarGI;
   Control: TObjectGI;
@@ -723,7 +870,7 @@ begin
   Panel.SetScrollOffset(Classes.Point(0, 0));
   Panel.SetDragScrollingEnabled(Panel.IsVerticalScrollbarEnabled);
   Panel.UpdateScrollRanges;
-  if QuestPageAnimationEnabled then
+  if Animate and QuestPageAnimationEnabled then
   begin
     GetByName('ActionListWindow').SetActive(False);
     Panel := GetByName('MessageWindow') as TPanelScrollBarGI;
@@ -757,6 +904,12 @@ begin
       PageAnimationTimer := nil;
     end;
     PageAnimationTimer := ScheduleCallbackTimer(20, 20, AnimateTextPage);
+  end
+  else
+  begin
+    Panel := GetByName('MessageWindow') as TPanelScrollBarGI;
+    Panel.SetUnlimitedWorldEnabled(False);
+    Panel.SetDragScrollingEnabled(True);
   end;
 end;
 
@@ -818,6 +971,7 @@ var
 begin
   Panel := GetByName('ParamsShowWindow') as TPanelGI;
   Panel.FreeOwnedChildren;
+  CurrentParametersText := '';
   ParameterPanelWidth := 0;
   ParameterPanelHeight := 0;
 end;
@@ -829,6 +983,9 @@ var
   Lines: TStringsEC;
   TextLabel: TLabelGI;
 begin
+  CurrentParametersText := Text;
+  if Text = '' then
+    Exit;
   Panel := GetByName('ParamsShowWindow') as TPanelGI;
   FixedWidth := FindTextOffsetW(LowerCaseWideString(Text), '<fix>') >= 0;
   Text := RemoveMatchingTextTagsW(Text, 'fix', 'FIX');
@@ -1053,6 +1210,8 @@ procedure TfPlanetQuest.InitializeLayout;
 var
   I, Shift: Integer;
   Control: TObjectGI;
+  Frame: TFrameGI;
+  ExitBounds: TRect;
 begin
   MobileArtwork := nil;
   MobileStatsToggle := nil;
@@ -1123,7 +1282,26 @@ begin
       SetPosition(Point(LocalPosition.X + ExtraScreenWidth, LocalPosition.Y));
   end;
   ParameterPanelOrigin := GetByName('ParamsShowWindowParent').LocalPosition;
+  CheckpointButton := TGraphButtonGI.Create(GetByName('MainPanel'));
+  CheckpointButton.SetName('QuestCheckpoint');
+  CheckpointButton.SetCaptionFontName(SmoothNormalBoldFontName);
+  CheckpointButton.MouseBlocking := True;
+  CheckpointButton.UpOnlyDown := True;
+  CheckpointButton.UpCallback := CheckpointClicked;
+  Frame := TFrameGI.Create(CheckpointButton);
+  Frame.SetDepth(1);
+  Frame.SetKind(fkRect);
+  Frame.SetColor(CurrentPixelFormat.PackRgbBytes(150, 121, 69));
+  Frame.SetFillColor(CurrentPixelFormat.PackRgbBytes(24, 30, 32));
+  Frame.SetFill(True);
+  Frame.SetHitTestDisabled(True);
+  Control := GetByName('ButtonExit');
+  ExitBounds := Control.GetLocalBounds;
+  CheckpointButton.SetSize(Point(QuestCheckpointButtonWidth, Max(22, Control.ClientSize.Y)));
+  CheckpointButton.SetPosition(Point(ExitBounds.Left - QuestCheckpointButtonWidth - 12, ExitBounds.Top));
+  CheckpointButton.SetActive(False);
   InitializeMobileLayout;
+  Frame.SetSize(CheckpointButton.ClientSize);
   SetHelpCallback(ShowControlHelp);
   with GetByName('AnimTextOn') as TGraphButtonGI do
   begin
@@ -1203,7 +1381,7 @@ var
   Origin: TPoint;
   StyleBounds, ExitBounds: TRect;
   Control: TGraphButtonGI;
-  I, Width, Height, ExitHeight, FooterGap: Integer;
+  I, Width, Height, ExitHeight, FooterGap, CheckpointWidth: Integer;
 
   procedure PlaceStyleButton(const Name: WideString; Index: Integer);
   var
@@ -1256,6 +1434,20 @@ begin
   MobileSidebarBounds.Bottom := ExitBounds.Top - FooterGap;
   PlaceControlAtScreen(Control, ExitBounds.TopLeft, ExitScale);
   Control.HitKind := gbhRect;
+  CheckpointWidth := Min(Round(QuestCheckpointButtonWidth * GetGameMobileUiScale), ExitBounds.Left - StyleBounds.Right - 24);
+  if CheckpointWidth >= 160 then
+  begin
+    CheckpointButton.SetSize(Point(CheckpointWidth, ExitHeight));
+    PlaceControlAtScreen(CheckpointButton, Point(ExitBounds.Left - CheckpointWidth - 8, ExitBounds.Top), 1);
+  end
+  else
+  begin
+    CheckpointWidth := Min(GameScreenWidth - 24, Max(160, Round(QuestCheckpointButtonWidth * GetGameMobileUiScale)));
+    I := Min(StyleBounds.Top, ExitBounds.Top) - ExitHeight - FooterGap;
+    CheckpointButton.SetSize(Point(CheckpointWidth, ExitHeight));
+    PlaceControlAtScreen(CheckpointButton, Point(12, I), 1);
+    MobileTextBounds.Bottom := I - FooterGap;
+  end;
   MobileArtwork.SetControlLayout(StyleBounds);
 end;
 
@@ -1571,6 +1763,7 @@ var
 begin
   Stage := 0;
   try
+    CurrentQuestMusic := 'Quest';
     SelectMusic;
     ActiveQueuedTextQuest := nil;
     if Galaxy <> nil then
@@ -1753,6 +1946,8 @@ begin
   if GetPlayer <> nil then
     GetPlayer.ScriptItemsAct(satOnLeavingForm, nil, nil, 0);
   QuestId := -1;
+  CheckpointButton.SetActive(False);
+  Checkpoint := Default(TQuestCheckpoint);
   if PageAnimationTimer <> nil then
   begin
     CancelCallbackTimer(PageAnimationTimer);
@@ -1880,6 +2075,9 @@ var
   Control: TObjectGI;
   Path: WideString;
 begin
+  CurrentText := ReplaceAllWideString(CurrentText, GetTextColorTag(PreviousStyleIndex), GetTextColorTag(QuestStyleIndex));
+  CurrentParametersText :=
+      ReplaceAllWideString(CurrentParametersText, GetTextColorTag(PreviousStyleIndex), GetTextColorTag(QuestStyleIndex));
   (GetByName('AnimTextOn') as TGraphButtonGI).SetActive(QuestPageAnimationEnabled);
   (GetByName('AnimTextOff') as TGraphButtonGI).SetActive(not QuestPageAnimationEnabled);
   for I := 1 to QuestStyleCount do
@@ -1999,12 +2197,15 @@ begin
   begin
     CurrentPicture := Name;
     Image := GetByName('PQI') as TGraphBufGI;
-    Image.SetActive(True);
-    Image.LoadBitmapPathAsRgb('Bm.PQI.' + Name + '?RGB');
-    if GiResourceVariant = 1 then
-      Image.GraphBuf.RescaleRgb(Round(Cardinal(Image.GraphBuf.Width) * 800 / 1024), Round(Cardinal(Image.GraphBuf.Height) * 800 / 1024));
-    Image.GraphBuf.ConvertRgbTo565;
-    Image.Invalidate;
+    Image.SetActive(Name <> '');
+    if Name <> '' then
+    begin
+      Image.LoadBitmapPathAsRgb('Bm.PQI.' + Name + '?RGB');
+      if GiResourceVariant = 1 then
+        Image.GraphBuf.RescaleRgb(Round(Cardinal(Image.GraphBuf.Width) * 800 / 1024), Round(Cardinal(Image.GraphBuf.Height) * 800 / 1024));
+      Image.GraphBuf.ConvertRgbTo565;
+      Image.Invalidate;
+    end;
   end;
   LayoutMobilePage;
 end;
@@ -2113,7 +2314,7 @@ begin
   if not MusicInPlanetEnabled then
     MusicManager.RequestFadeOut
   else
-    MusicManager.PlayCategory('Quest');
+    MusicManager.PlayCategory(CurrentQuestMusic);
 end;
 
 function RemoveQuestProseIndent(const Text: WideString): WideString;
@@ -2146,10 +2347,7 @@ function TfPlanetQuest.ExpandTemplateText(Text: WideString): WideString;
 var
   Expanded: WideString;
 begin
-  if GetPlayer = nil then
-    CurrentDate := TrimWideString(Galaxy.FormatTurnDate(DaysElapsed + GalaxyWarmupTurns))
-  else
-    CurrentDate := TrimWideString(Galaxy.FormatTurnDate(Galaxy.CurrentTurn));
+  CurrentDate := TrimWideString(Galaxy.FormatTurnDate(QuestStartTurn + DaysElapsed));
   Expanded := ExpandExternalText(Text);
   Expanded :=
       ReplaceAllWideString(Expanded, '<ToStar>', WrapTextInColor(TrimWideString(Quest.ToStarText.Text), GetTextColorTag(QuestStyleIndex)));
@@ -2551,6 +2749,7 @@ end;
 
 procedure TTextQuestPlayerInterface.PlayMusic(Name: WideString);
 begin
+  PlanetQuestScreen.CurrentQuestMusic := Name;
   MusicManager.RequestFadeOut;
   if MusicInPlanetEnabled then
     MusicManager.PlayCategory(Name);
@@ -2636,11 +2835,15 @@ begin
     // The native standalone path stops after one increment, even when Days is greater than one.
     if StandaloneQuestMode then
       Break;
+    // The campaign keeps running forward when a checkpoint rewinds the quest day.
+    if PlanetQuestScreen.DaysElapsed <= PlanetQuestScreen.CampaignDaysElapsed then
+      Continue;
     WaitForTurnCalculation;
     PruneExpiredPersistentPlayerMessages;
     CalculatePlayerStarTurnAndWait;
     if ExitScreenLoop then
       Break;
+    PlanetQuestScreen.CampaignDaysElapsed := PlanetQuestScreen.DaysElapsed;
     QueueGalaxyTurnCalculation;
     PlanetQuestScreen.ImportMoneyFromPlayer;
     PlanetQuestScreen.ImportExternalParameters;

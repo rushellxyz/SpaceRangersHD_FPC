@@ -38,6 +38,7 @@ implementation
 
 uses
   EC_Str,
+  QuestRandom,
   SysUtils,
   TextFieldClass;
 
@@ -107,12 +108,12 @@ begin
       Ends[i] := RangeEnds[i] - RangeStarts[i] + Starts[i];
       RandomValue := RandomValue + RangeEnds[i] - RangeStarts[i] + 1;
     end;
-    RandomValue := System.Random(RandomValue);
+    RandomValue := NextQuestRandom(RandomValue);
     // Native scan includes RangeCount and draws again within the selected range.
     for i := 0 to RangeCount do
       if (RandomValue >= Starts[i]) and (RandomValue <= Ends[i]) then
       begin
-        Result := System.Random(RangeEnds[i] - RangeStarts[i] + 1) + RangeStarts[i];
+        Result := NextQuestRandom(RangeEnds[i] - RangeStarts[i] + 1) + RangeStarts[i];
         Break;
       end;
   end;

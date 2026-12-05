@@ -29,6 +29,33 @@ type
 
   TQuestPlayerCareerSet = set of TQuestPlayerCareer;
 
+  TQuestParameterState = record
+    Value: Integer;
+    Hidden: Boolean;
+    CriticalEventOverride: TEvent;
+  end;
+
+  TQuestLocationState = record
+    VisitCount, NextEventIndex: Integer;
+  end;
+
+  TQuestPathState = record
+    TraversalCount: Integer;
+    Available: Boolean;
+  end;
+
+  TTextQuestState = record
+    Parameters: array of TQuestParameterState;
+    Locations: array of TQuestLocationState;
+    Paths: array of TQuestPathState;
+    CurrentLocationId: Integer;
+    RandomState: Cardinal;
+    TextShown: Boolean;
+    DisplayedEvent: TEvent;
+    Outcome: TQuestOutcome;
+    OutcomeText, OutcomePicture, OutcomeMusic, OutcomeSound, LastEventSource: WideString;
+  end;
+
   TTextQuest = class(TObjectEx)
     Locations: TList;
     Paths: TList;
@@ -64,6 +91,8 @@ type
     Outcome: TQuestOutcome;
     Parameters: TList;
     LastEventSource: WideString;
+    CurrentLocationId: Integer;
+    RandomState: Cardinal;
     constructor Create;
     destructor Destroy; override;
     procedure Reset;
@@ -83,6 +112,8 @@ type
     function ExpandText(Text: WideString; Colorize: Boolean): WideString;
     function CheckCriticalParameters: Boolean;
     procedure Start(Money: Integer; PreserveExternalParameters: Boolean);
+    procedure CaptureState(out State: TTextQuestState);
+    procedure RestoreState(const State: TTextQuestState);
     procedure EnterLocation(LocationId: Integer);
     procedure FollowPath(PathId: Integer);
     procedure ShowEvent(Event: TEvent);
@@ -98,6 +129,7 @@ uses
   CalcParseClass,
   EC_Str,
   MessageText,
+  QuestRandom,
   SequenceClass;
 
 constructor TTextQuest.Create;
@@ -875,6 +907,7 @@ begin
   if PlayerInterface <> nil then
   begin
     TextShown := False;
+    CurrentLocationId := -1;
     OutcomeEvent.ClearTextFields;
     Outcome := qoNone;
     DisplayedEvent := nil;
@@ -910,6 +943,79 @@ begin
   end;
 end;
 
+procedure TTextQuest.CaptureState(out State: TTextQuestState);
+var
+  I: Integer;
+begin
+  SetLength(State.Parameters, GetParameterCount);
+  for I := 0 to High(State.Parameters) do
+    with GetParameter(I + 1) do
+    begin
+      State.Parameters[I].Value := Value;
+      State.Parameters[I].Hidden := Hidden;
+      State.Parameters[I].CriticalEventOverride := CriticalEventOverride;
+    end;
+  SetLength(State.Locations, GetLocationCount);
+  for I := 0 to High(State.Locations) do
+    with GetLocation(I + 1) do
+    begin
+      State.Locations[I].VisitCount := VisitCount;
+      State.Locations[I].NextEventIndex := NextEventIndex;
+    end;
+  SetLength(State.Paths, GetPathCount);
+  for I := 0 to High(State.Paths) do
+    with GetPath(I + 1) do
+    begin
+      State.Paths[I].TraversalCount := TraversalCount;
+      State.Paths[I].Available := Available;
+    end;
+  State.CurrentLocationId := CurrentLocationId;
+  State.RandomState := RandomState;
+  State.TextShown := TextShown;
+  State.DisplayedEvent := DisplayedEvent;
+  State.Outcome := Outcome;
+  State.OutcomeText := OutcomeEvent.Text.Text;
+  State.OutcomePicture := OutcomeEvent.Picture.Text;
+  State.OutcomeMusic := OutcomeEvent.Music.Text;
+  State.OutcomeSound := OutcomeEvent.Sound.Text;
+  State.LastEventSource := LastEventSource;
+end;
+
+procedure TTextQuest.RestoreState(const State: TTextQuestState);
+var
+  I: Integer;
+begin
+  for I := 0 to High(State.Parameters) do
+    with GetParameter(I + 1) do
+    begin
+      Value := State.Parameters[I].Value;
+      Hidden := State.Parameters[I].Hidden;
+      CriticalEventOverride := State.Parameters[I].CriticalEventOverride;
+    end;
+  for I := 0 to High(State.Locations) do
+    with GetLocation(I + 1) do
+    begin
+      VisitCount := State.Locations[I].VisitCount;
+      NextEventIndex := State.Locations[I].NextEventIndex;
+    end;
+  for I := 0 to High(State.Paths) do
+    with GetPath(I + 1) do
+    begin
+      TraversalCount := State.Paths[I].TraversalCount;
+      Available := State.Paths[I].Available;
+    end;
+  CurrentLocationId := State.CurrentLocationId;
+  RandomState := State.RandomState;
+  TextShown := State.TextShown;
+  DisplayedEvent := State.DisplayedEvent;
+  Outcome := State.Outcome;
+  OutcomeEvent.Text.Text := State.OutcomeText;
+  OutcomeEvent.Picture.Text := State.OutcomePicture;
+  OutcomeEvent.Music.Text := State.OutcomeMusic;
+  OutcomeEvent.Sound.Text := State.OutcomeSound;
+  LastEventSource := State.LastEventSource;
+end;
+
 procedure TTextQuest.EnterLocation(LocationId: Integer);
 var
   Location, Target: TLocation;
@@ -931,6 +1037,7 @@ begin
     PlayerInterface.AddLocationContinueAction(LocationId);
     Exit;
   end;
+  CurrentLocationId := LocationId;
   Location.ApplyParameterChanges(Parameters);
   if Location.Days > 0 then
     PlayerInterface.AdvanceDays(Location.Days);
@@ -1032,7 +1139,7 @@ begin
     end;
     if Group.Count = 1 then
     begin
-      if System.Random <= MaxPriority then
+      if NextQuestRandom <= MaxPriority then
         Chosen.Add(Group[0]);
     end
     else
@@ -1049,7 +1156,7 @@ begin
         Path := TPath(Group[i]);
         TotalPriority := TotalPriority + Path.Priority;
       end;
-      RandomPriority := System.Random * TotalPriority;
+      RandomPriority := NextQuestRandom * TotalPriority;
       Selected := Group.Count - 1;
       for i := 0 to Group.Count - 1 do
       begin
@@ -1087,9 +1194,9 @@ begin
   end;
   for i := 1 to Chosen.Count * 2 do
   begin
-    Selected := System.Random(Chosen.Count);
+    Selected := NextQuestRandom(Chosen.Count);
     Path := TPath(Chosen[Selected]);
-    j := System.Random(Chosen.Count);
+    j := NextQuestRandom(Chosen.Count);
     Chosen[Selected] := Chosen[j];
     Chosen[j] := Path;
   end;

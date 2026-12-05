@@ -65,7 +65,8 @@ implementation
 uses
   CalcParseClass,
   EC_Str,
-  Math;
+  Math,
+  QuestRandom;
 
 type
   TQuestLocationKind = (qlkOrdinary, qlkStart, qlkEmpty, qlkSuccess, qlkFailure, qlkDeath);
@@ -666,7 +667,7 @@ begin
       Attempts := 0;
       while not Found do
       begin
-        i := System.Random(EventCount) + 1;
+        i := NextQuestRandom(EventCount) + 1;
         Text := TrimWideString(Events[i].Text.Text);
         if Text <> '' then
         begin
