@@ -198,6 +198,7 @@ public final class GameActivity extends SDLActivity {
             inspect.setText(textContext.getString(hover ? R.string.controls_hover_on
                                                         : R.string.controls_hover));
         });
+        key(row, textContext.getString(R.string.controls_pickup_all), KeyEvent.KEYCODE_NUMPAD_DOT);
         row = row();
         key(row, "Esc", KeyEvent.KEYCODE_ESCAPE);
         key(row, "Enter", KeyEvent.KEYCODE_ENTER);

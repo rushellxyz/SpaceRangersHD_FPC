@@ -41,6 +41,7 @@
   <string name="controls_hover">Hover only</string>
   <string name="controls_hover_on">Hover only: on</string>
   <string name="controls_space">Space</string>
+  <string name="controls_pickup_all">Loot (.)</string>
   <string name="controls_save">Save…</string>
   <string name="controls_load">Load…</string>
   <string name="controls_scroll_up">Wheel ↑</string>

@@ -40,6 +40,7 @@
   <string name="controls_hover">Наведение</string>
   <string name="controls_hover_on">Наведение: вкл.</string>
   <string name="controls_space">Пробел</string>
+  <string name="controls_pickup_all">Подбор (.)</string>
   <string name="controls_save">Сохранить…</string>
   <string name="controls_load">Загрузить…</string>
   <string name="controls_scroll_up">Колесо ↑</string>
