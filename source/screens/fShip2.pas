@@ -11,6 +11,7 @@ uses
   aGalaxy,
   Classes,
   EC_BlockPar,
+  GI_Frame,
   GI_GAI,
   GI_GraphBuf,
   GI_GraphButton,
@@ -53,6 +54,10 @@ type
     ReopenRequested: Boolean;
     PlayServiceAnimations: Boolean;
     ItemInfoWindow: TWindowGI;
+    TouchPreviewSlot: TObjectGI;
+    TouchPreviewFrame: TFrameGI;
+    TouchPreviewItemId: Cardinal;
+    TouchPreviewGoods: Integer;
     ItemImage: TImageGI;
     ItemNameLabel: TLabelGI;
     ItemDescriptionLabel: TLabelGI;
@@ -216,6 +221,9 @@ type
     procedure LoadRockets(Equipped: Boolean);
     procedure ToggleAfterburner(Sender: TObjectGI);
     procedure ShowItemInfo;
+    procedure ShowItemInfoAt(Point: TPoint; TargetBounds: PRect);
+    function PreviewTouchItem(Sender: TObjectGI; Point: TPoint; Item: TItem; Goods: Integer = -1): Boolean;
+    procedure ClearTouchItemPreview;
     procedure ShowItemInfoTimer(Timer: PCallbackTimerGI; UserData: PtrInt);
     procedure HideItemInfo(Timer: PCallbackTimerGI; UserData: PtrInt);
     procedure LayoutItemInfo(
@@ -1610,6 +1618,7 @@ end;
 procedure TfShip2.CancelPointerInput;
 begin
   inherited CancelPointerInput;
+  ClearTouchItemPreview;
   StopHoldScrolling;
 end;
 
@@ -2319,6 +2328,7 @@ var
   Text: WideString;
   SlotImage: TImageGI;
 begin
+  ClearTouchItemPreview;
   Galaxy.CheckIntegrityChecksum1(432);
   RefreshEquipmentConfigurationButtons;
   PlayerHoldShip.RefreshAssignedItemSlots;
@@ -3092,8 +3102,12 @@ var
 begin
   ItemType := SlotToTip(Sender.ControlName);
   Slot := ExtractDigitsToIntW(Sender.ControlName);
-  if (SelectedHoldKind = phkEmpty) and (PlayerHoldShip.FindEquippedItemInSlot(ItemType, Slot) = nil) then
-    Exit;
+  if SelectedHoldKind = phkEmpty then
+  begin
+    Item := PlayerHoldShip.FindEquippedItemInSlot(ItemType, Slot);
+    if (Item = nil) or PreviewTouchItem(Sender, Point, Item) then
+      Exit;
+  end;
   if (GetPlayer.InHyperspace or (QueuedArcadeBattles.Count > 0)) and not Galaxy.IsArcadeEquipmentChangeEnabled then
   begin
     SoundManager.PlaySound('Sound.NoMoney');
@@ -3308,9 +3322,11 @@ var
 begin
   Slot := ExtractDigitsToIntW(Sender.ControlName);
   Galaxy.CheckIntegrityChecksum1(443);
+  Equipment := PlayerHoldShip.FindEquippedItemInSlot(t_Artefact, Slot);
+  if (SelectedHoldKind = phkEmpty) and ((Equipment = nil) or PreviewTouchItem(Sender, Point, Equipment)) then
+    Exit;
   if SelectedHoldKind = phkEmpty then
   begin
-    Equipment := PlayerHoldShip.FindEquippedItemInSlot(t_Artefact, Slot);
     if Equipment <> nil then
     begin
       Item := Equipment as TArtefact;
@@ -3329,7 +3345,6 @@ begin
   end
   else if SelectedHoldKind = phkArtefact then
   begin
-    Equipment := PlayerHoldShip.FindEquippedItemInSlot(t_Artefact, Slot);
     if (Equipment <> nil) and (Equipment.EquippedFlag <> 0) then
       Equipment.Unequip;
     PlayerHoldShip.Artefacts.Add(SelectedHoldItem);
@@ -3494,8 +3509,18 @@ begin
     else
       Entry := PlayerHoldEntries[J];
   end;
-  if (SelectedHoldKind = phkEmpty) and (Entry = nil) then
-    Exit;
+  if SelectedHoldKind = phkEmpty then
+  begin
+    if Entry = nil then
+      Exit;
+    if Entry.Kind = phkGoods then
+    begin
+      if PreviewTouchItem(Sender, Point, nil, Entry.GoodsIndex) then
+        Exit;
+    end
+    else if PreviewTouchItem(Sender, Point, Entry.Item) then
+      Exit;
+  end;
   NeedsRefresh := False;
   Galaxy.CheckIntegrityChecksum1(446);
   if SelectedHoldKind = phkEmpty then
@@ -4237,6 +4262,8 @@ var
   OldHull: THull;
   ActionResult, Quantity: Integer;
 begin
+  if (SelectedHoldKind = phkEmpty) and PreviewTouchItem(Sender, Point, PlayerHoldShip.GetHull) then
+    Exit;
   if (SelectedHoldKind in [phkEquipment, phkArtefact])
       and (SelectedHoldItem <> nil)
       and (SelectedHoldItem is THull)
@@ -4913,6 +4940,9 @@ procedure TfShip2.MainLeftButtonUp(Sender: TObjectGI; KeyState: Cardinal; Point:
 var
   Panels, Child: TObjectGI;
 begin
+  if (TouchPreviewSlot <> nil)
+      and (TouchPreviewSlot.ContainsPoint(Point) or ItemInfoWindow.ContainsPoint(Point) or GetByName('InfoHull').ContainsPoint(Point)) then
+    Exit;
   if ClickAutoCloseForm then
   begin
     if GetByName('PanelDestr').ContainsPoint(Point) then
@@ -7028,6 +7058,54 @@ begin
 end;
 
 procedure TfShip2.ShowItemInfo;
+begin
+  if (TouchPreviewSlot = nil) and not KeepMobileTooltipVisible(ItemInfoWindow, ItemInfoHideTimer) then
+    ShowItemInfoAt(GetCursorPoint, nil);
+end;
+
+procedure TfShip2.ClearTouchItemPreview;
+begin
+  if TouchPreviewSlot <> nil then
+    HideItemInfo(nil, 0);
+end;
+
+function TfShip2.PreviewTouchItem(Sender: TObjectGI; Point: TPoint; Item: TItem; Goods: Integer): Boolean;
+var
+  ItemId: Cardinal;
+  Bounds: TRect;
+begin
+  Result := False;
+  if not GamePointerInputIsTouch or GamePointerInputIsTouchHover or ((Item = nil) and (Goods < 0)) then
+    Exit;
+  if (TouchDragKind <> tdNone) or Sender.IsOccludedAtPoint(Point) then
+    Exit(True);
+  ItemId := 0;
+  if Item <> nil then
+    ItemId := Item.Id;
+  if (TouchPreviewSlot = Sender) and (TouchPreviewItemId = ItemId) and (TouchPreviewGoods = Goods) then
+  begin
+    ClearTouchItemPreview;
+    Exit;
+  end;
+
+  ClearTouchItemPreview;
+  TouchPreviewSlot := Sender;
+  TouchPreviewItemId := ItemId;
+  TouchPreviewGoods := Goods;
+  Bounds.TopLeft := Sender.LogicalToScreenPoint(Sender.HitTestBounds.TopLeft);
+  Bounds.BottomRight := Sender.LogicalToScreenPoint(Sender.HitTestBounds.BottomRight);
+  TouchPreviewFrame := TFrameGI.Create(GetByName('MainPanel'));
+  TouchPreviewFrame.SetDepth(-100);
+  TouchPreviewFrame.SetHitTestDisabled(True);
+  TouchPreviewFrame.SetKind(fkRect);
+  TouchPreviewFrame.SetColor(CurrentPixelFormat.PackRgbBytes(239, 192, 92));
+  TouchPreviewFrame.SetSize(Classes.Point(Bounds.Right - Bounds.Left, Bounds.Bottom - Bounds.Top));
+  PlaceControlAtScreen(TouchPreviewFrame, Bounds.TopLeft, 1);
+  ShowItemInfoAt(Point, @Bounds);
+  Result := True;
+end;
+
+procedure TfShip2.ShowItemInfoAt(Point: TPoint; TargetBounds: PRect);
 var
   Item: TEquipment;
   I, Slot, Count, Column, Row: Integer;
@@ -7039,8 +7117,6 @@ var
   InfoWindow: TWindowGI;
   Position, CellSize: TPoint;
 begin
-  if KeepMobileTooltipVisible(ItemInfoWindow, ItemInfoHideTimer) then
-    Exit;
   Found := False;
   CanTake := False;
   Animation := nil;
@@ -7056,7 +7132,7 @@ begin
       Item := PlayerHoldShip.FindEquippedItemInSlot(t_Artefact, Slot);
       if Item <> nil then
         with ArtefactSlotZones[Slot] do
-          if HitTest(GetCursorPoint) then
+          if HitTest(Point) then
           begin
             CenterX := True;
             Position := LogicalToScreenPoint(Classes.Point(HitTestBounds.Left + ClientSize.X div 2, HitTestBounds.Top + ClientSize.Y));
@@ -7076,7 +7152,7 @@ begin
         Item := PlayerHoldShip.FindEquippedItemInSlot(EquipmentSlotLayouts[I].ItemType, Slot);
         if Item <> nil then
           with EquipmentSlotZones[I, Slot] do
-            if HitTest(GetCursorPoint) then
+            if HitTest(Point) then
             begin
               CenterX := True;
               Position := LogicalToScreenPoint(Classes.Point(HitTestBounds.Left + ClientSize.X div 2, HitTestBounds.Top + ClientSize.Y));
@@ -7091,7 +7167,7 @@ begin
     end;
   if not Found then
     with GetByName('S_Hull_0z') as TZoneGI do
-      if HitTest(GetCursorPoint) then
+      if HitTest(Point) then
       begin
         CenterX := True;
         Position := LogicalToScreenPoint(Classes.Point(HitTestBounds.Left + ClientSize.X div 2, HitTestBounds.Top + ClientSize.Y));
@@ -7108,7 +7184,7 @@ begin
       else
         Hold := PlayerHoldEntries[HoldFirstIndex + I];
       with HoldSlotZones[I] do
-        if HitTest(GetCursorPoint) then
+        if HitTest(Point) then
         begin
           CenterX := True;
           Position := LogicalToScreenPoint(Classes.Point(HitTestBounds.Left + ClientSize.X div 2, HitTestBounds.Top + ClientSize.Y));
@@ -7130,7 +7206,7 @@ begin
       Column := 0;
       while Column < RemoteHoldColumns do
       begin
-        if RemoteHoldImages[Row * RemoteHoldColumns + Column].ContainsPoint(GetCursorPoint) then
+        if RemoteHoldImages[Row * RemoteHoldColumns + Column].ContainsPoint(Point) then
         begin
           CenterY := True;
           Position.X := -(670 + ExtraScreenWidth div 2);
@@ -7165,7 +7241,7 @@ begin
     end;
   if not Found and CanUseLocalStorage and (GameMobileUiEnabled or StorageUpButton.Active) then
     for I := 0 to StorageVisibleCount - 1 do
-      if StorageImages[I].ContainsPoint(GetCursorPoint) then
+      if StorageImages[I].ContainsPoint(Point) then
       begin
         Slot := GetPlayer.FindStorageIndexByLocationAndSlot(GetLocalStorageOwner, StorageFirstSlot + I);
         if Slot >= 0 then
@@ -7214,7 +7290,7 @@ begin
     end
     else
       InfoWindow.SetPosition(Classes.Point(10, 10));
-    FitMobileTooltip(InfoWindow, MainPanel.ContentBounds, GetCursorPoint);
+    FitMobileTooltip(InfoWindow, MainPanel.ContentBounds, Point, TargetBounds);
   end;
   if SelectedHoldKind = phkEmpty then
     if CanTake then
@@ -7253,8 +7329,10 @@ end;
 procedure TfShip2.HideItemInfo(Timer: PCallbackTimerGI; UserData: PtrInt);
 begin
   // Explicit calls still dismiss for a different property or gameplay action.
-  if (Timer <> nil) and KeepMobileTooltipVisible(ItemInfoWindow, ItemInfoHideTimer) then
+  if (Timer <> nil) and ((TouchPreviewSlot <> nil) or KeepMobileTooltipVisible(ItemInfoWindow, ItemInfoHideTimer)) then
     Exit;
+  TouchPreviewSlot := nil;
+  FreeAndNil(TouchPreviewFrame);
   DisplayedItemKey := 0;
   if ItemInfoHideTimer <> nil then
   begin
@@ -8321,6 +8399,7 @@ var
   I, Index: Integer;
   Entry: PStorageEntry;
 begin
+  ClearTouchItemPreview;
   for I := 0 to StorageVisibleCount - 1 do
   begin
     Index := GetPlayer.FindStorageIndexByLocationAndSlot(GetLocalStorageOwner, StorageFirstSlot + I);
@@ -8411,6 +8490,9 @@ begin
   end;
   Slot := ExtractDigitsToIntW(Sender.ControlName) + StorageFirstSlot;
   Index := GetPlayer.FindStorageIndexByLocationAndSlot(GetLocalStorageOwner, Slot);
+  if (Index >= 0) and (SelectedHoldKind = phkEmpty)
+      and PreviewTouchItem(Sender, Point, PStorageEntry(GetPlayer.StorageEntries[Index]).Item) then
+    Exit;
   if (Index >= 0)
       and (SelectedHoldKind = phkEmpty)
       and (GetPlayer <> PlayerHoldShip)
@@ -8910,11 +8992,29 @@ begin
 end;
 
 procedure TfShip2.ProcessWindowMessage(Message, WParam: Cardinal; LParam: Integer);
+var
+  Point: TPoint;
 begin
   if (Message = WM_LBUTTONDOWN) or (Message = WM_RBUTTONDOWN) or (Message = WM_MBUTTONDOWN) or (Message = WM_KEYDOWN) then
     if StopScriptVideo then
       Exit;
+  if TouchPreviewSlot <> nil then
+  begin
+    if (Message = WM_RBUTTONDOWN) or (Message = WM_MOUSEWHEEL) or (Message = WM_GAME_PAN_BEGIN) then
+      ClearTouchItemPreview
+    else if (Message = WM_LBUTTONDOWN) or (Message = WM_LBUTTONDBLCLK) then
+    begin
+      Point := GetCursorPoint;
+      if not GamePointerInputIsTouch
+          or (not TouchPreviewSlot.ContainsPoint(Point) and not ItemInfoWindow.ContainsPoint(Point)
+              and not GetByName('InfoHull').ContainsPoint(Point)) then
+        ClearTouchItemPreview;
+    end;
+  end;
   inherited ProcessWindowMessage(Message, WParam, LParam);
+  if (TouchPreviewSlot <> nil) and (Message = WM_GAME_TOUCH_DRAG_BEGIN)
+      and not ItemInfoWindow.ContainsPoint(TouchAnchor) and not GetByName('InfoHull').ContainsPoint(TouchAnchor) then
+    ClearTouchItemPreview;
 end;
 
 procedure TfShip2.SelectMusic;
