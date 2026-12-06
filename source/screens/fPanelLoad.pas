@@ -172,7 +172,7 @@ begin
               in [screenHangar, screenPlanet, screenPlanetNO, screenEquipmentShop, screenGovernment, screenRuinsTalk, screenInfo])
           and (PreviousScreenId = screenStarMap)
           and (GetPlayer.RuinsMode = 0))
-      or ((CurrentScreenId in [screenStarMap, screenRuinsTalk]) and (PreviousScreenId in [screenJump, screenArcadeBattle]))
+      or ((CurrentScreenId in [screenStarMap, screenRuinsTalk]) and (PreviousScreenId = screenArcadeBattle))
       or ((CurrentScreenId = screenArcadeBattle) and (PreviousScreenId = screenStarMap)) then
   begin
     PreviousScreenId := screenNone;

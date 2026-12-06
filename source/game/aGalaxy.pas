@@ -15568,7 +15568,7 @@ begin
         if GetPlayer = Ship then
         begin
           Globals.ScoreScreen.RecordPlayerResult(False);
-          while ((Byte(GlobalsV.CurrentScreenId) = 19) or (Byte(GlobalsV.CurrentScreenId) = 21)) and (Galaxy.ScoreScreenDismissed = 0) do
+          while (GlobalsV.CurrentScreenId = screenArcadeBattle) and (Galaxy.ScoreScreenDismissed = 0) do
             SysUtils.Sleep(1);
           Galaxy.ScoreScreenDismissed := 0;
         end;

@@ -7146,13 +7146,18 @@ begin
             RequestedScreenId := screenJump;
         end;
         Stage := 16;
-        if GetPlayer.Order = soJumpHole then
-          LoadPanel.SelectBackgroundStyle(2)
+        if RequestedScreenId = screenJump then
+          RequestClose(1)
         else
-          LoadPanel.SelectBackgroundStyle(1);
-        LoadPanel.RefreshBackgroundImages;
-        LoadPanel.StartClosingShutters;
-        ReleaseAllTextureSurfaces;
+        begin
+          if GetPlayer.Order = soJumpHole then
+            LoadPanel.SelectBackgroundStyle(2)
+          else
+            LoadPanel.SelectBackgroundStyle(1);
+          LoadPanel.RefreshBackgroundImages;
+          LoadPanel.StartClosingShutters;
+          ReleaseAllTextureSurfaces;
+        end;
       end
       else if (GetPlayer <> nil) and not PlayerAutomaticControl and GetPlayer.IsOnPlanet and not GetPlayer.Graphic.IsAttachedToSpace then
       begin

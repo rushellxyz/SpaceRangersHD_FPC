@@ -4256,14 +4256,7 @@ begin
   RequestedScreenId := screenJump;
   ClearChoices;
   RestoreTemporaryShopStock;
-  if SkipVideo then
-  begin
-    ActiveLoadPanel.SelectBackgroundStyle(2);
-    ActiveLoadPanel.RefreshBackgroundImages;
-    ActiveLoadPanel.StartClosingShutters;
-  end
-  else
-    (TObject(RegisteredScreens[CurrentScreenId]) as TMessageLoopGI).RequestClose(1);
+  (RegisteredScreens[CurrentScreenId] as TMessageLoopGI).RequestClose(1);
   if Action = 0 then
     BreakUiMessage;
 end;
