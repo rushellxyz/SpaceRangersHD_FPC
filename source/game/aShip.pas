@@ -12074,6 +12074,8 @@ begin
             );
         OrderStateData := HoleExitOrderState;
         OrderTarget := nil;
+        if GetPlayer = Self then
+          GetHull.HullPoints := GetHull.Weight;
         BuildOrderMovementPath(1000);
         if MovementPath.ActiveTail <> nil then
           OrderDestination := MovementPath.ActiveTail.Position
