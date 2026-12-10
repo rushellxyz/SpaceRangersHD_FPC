@@ -24,7 +24,13 @@ uses
   EC_Thread;
 
 const
+  OutputSampleRate = 44100;
   MixerFrames = 1024;
+  MixerBytes = MixerFrames * 2 * SizeOf(Single);
+  LimiterFrames = 128; // One look-ahead chunk, about 3 ms, and a divisor of MixerFrames.
+  LimiterSamples = LimiterFrames * 2;
+  LimiterCeiling = 0.70;
+  LimiterRelease = LimiterFrames / (OutputSampleRate * 0.15);
 
 type
   IGameSoundDiagnostics = interface(IInterface)
@@ -115,8 +121,44 @@ begin
   // Buffer edits, destruction and mixing share the same critical section.
   for Index := 0 to Buffers.Count - 1 do
     TGameSoundBuffer(Buffers[Index]).Mix(Samples, Frames);
-  for Index := 0 to Frames * 2 - 1 do
-    Samples[Index] := EnsureRange(Samples[Index], -1.0, 1.0);
+end;
+
+procedure LimitMix(Samples: PSingle; var Gain: Single);
+var
+  Chunk, Frame: Integer;
+  CurrentLimit, NextLimit, Target, EndGain, Step: Single;
+
+  function ChunkGain(Chunk: PSingle): Single;
+  var
+    Index: Integer;
+    Peak: Single;
+  begin
+    Peak := LimiterCeiling;
+    for Index := 0 to LimiterSamples - 1 do
+      Peak := Max(Peak, Abs(Chunk[Index]));
+    Result := LimiterCeiling / Peak;
+  end;
+
+begin
+  CurrentLimit := ChunkGain(Samples);
+  for Chunk := 1 to MixerFrames div LimiterFrames do
+  begin
+    NextLimit := ChunkGain(Samples + LimiterSamples);
+    // Ramp down before the louder chunk starts, then recover gradually. Both
+    // channels share the gain so loud effects do not pull the stereo image.
+    Target := Min(CurrentLimit, NextLimit);
+    EndGain := Min(Target, Gain + (1 - Gain) * LimiterRelease);
+    Step := (EndGain - Gain) / LimiterFrames;
+    for Frame := 0 to LimiterFrames - 1 do
+    begin
+      Samples[0] := Samples[0] * Gain;
+      Samples[1] := Samples[1] * Gain;
+      Inc(Samples, 2);
+      Gain := Gain + Step;
+    end;
+    Gain := EndGain;
+    CurrentLimit := NextLimit;
+  end;
 end;
 
 constructor TGameAudioMixer.Create(AOwner: TGameSound);
@@ -127,24 +169,30 @@ end;
 
 procedure TGameAudioMixer.Execute;
 var
-  PCM: array[0..MixerFrames * 2 - 1] of Single;
+  PCM: array[0..MixerFrames * 2 + LimiterSamples - 1] of Single;
+  Gain: Single;
 begin
+  // Carry one unprocessed chunk between blocks for the limiter's look-ahead.
+  FillChar(PCM[0], LimiterSamples * SizeOf(Single), 0);
+  Gain := 1;
   while not IsStopRequested do
   begin
-    if SDL_GetQueuedAudioSize(Owner.Device) > SizeOf(PCM) then
+    if SDL_GetQueuedAudioSize(Owner.Device) > MixerBytes then
     begin
       Sleep(2);
       Continue;
     end;
     Owner.Lock;
     try
-      Owner.Mix(@PCM[0], MixerFrames);
+      Owner.Mix(@PCM[LimiterSamples], MixerFrames);
     finally
       Owner.Unlock;
     end;
+    LimitMix(@PCM[0], Gain);
     // SDL owns the queued copy. Never wait for its audio thread while holding
     // the game mixer lock or invoking notification handlers.
-    CheckGameSDL(SDL_QueueAudio(Owner.Device, @PCM[0], SizeOf(PCM)), 'SDL_QueueAudio');
+    CheckGameSDL(SDL_QueueAudio(Owner.Device, @PCM[0], MixerBytes), 'SDL_QueueAudio');
+    Move(PCM[MixerFrames * 2], PCM[0], LimiterSamples * SizeOf(Single));
   end;
 end;
 
@@ -183,7 +231,7 @@ begin
   InstallGameSDLDiagnostics;
   CheckGameSDL(SDL_InitSubSystem(SDL_INIT_AUDIO), 'SDL_InitSubSystem(audio)');
   Desired := Default(TSDL_AudioSpec);
-  Desired.Frequency := 44100;
+  Desired.Frequency := OutputSampleRate;
   Desired.Format := AUDIO_F32SYS;
   Desired.Channels := 2;
   Desired.Samples := MixerFrames;
@@ -299,7 +347,7 @@ begin
   FrameCount := Length(Data) div Wave.BlockAlign;
   if FrameCount = 0 then
     Exit;
-  Step := Wave.SamplesPerSecond / 44100;
+  Step := Wave.SamplesPerSecond / OutputSampleRate;
   for Index := 0 to Frames - 1 do
   begin
     Frame := Trunc(Cursor);

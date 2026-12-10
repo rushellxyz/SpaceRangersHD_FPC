@@ -15,3 +15,5 @@ All changes so far:
  - Tried to speed up hyperjumps, removed artifical delay in resources reader (it was there since game was intended for single-core CPUs and spinning hard drives... Nowadays only slows down loading) and added speculative ahead-of-time turn caclulation (god im making up termins rn) [Difference](media/hyperjump.webm)
  - On phones - tap on equipment/item to select it and view description, only second click removes it
  - Full heal upon exiting black hole, my logic: theres always a health pack in every map, looking for it just is exasughting
+ - Added crash troubleshoot guide, automaticly opens when you got crash on PC [Guide](TROUBLESHOOTING.txt)
+ - Fix volume constantly hitting mixer limit and make that annoying creak in loud battles, especially useful if you play with EvoArmada (that mod that adds multiple shoots erp turn)
