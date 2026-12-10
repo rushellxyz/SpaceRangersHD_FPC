@@ -60,6 +60,9 @@ type
     HullStatusFill: TFrameGI;
     HullStatusText: TLabelGI;
     HullStatusPoints, HullStatusCapacity: Integer;
+{$IFDEF NATIVE_SHUMERCS}
+    ProtectorateWarPanel: TObjectGI;
+{$ENDIF}
     procedure ApplySpaceZoom(Scale: Double);
     procedure UpdateSpaceZoom;
     function TouchItemInspectionEnabled: Boolean;
@@ -67,6 +70,9 @@ type
     procedure ClearTouchItem;
     procedure CreateHullStatus(ModsLabel: TLabelGI);
     procedure RefreshHullStatus;
+{$IFDEF NATIVE_SHUMERCS}
+    procedure RefreshProtectorateWarBar;
+{$ENDIF}
   public
     LoadPanel: TfPanelLoad;
     Mode: TStarMapMode;
@@ -306,6 +312,10 @@ function GetTurnFilmFrameInterval(Activity: Cardinal): Integer;
 implementation
 
 uses
+{$IFDEF NATIVE_SHUMERCS}
+  ShuMercsNative,
+  GI_StatusBar,
+{$ENDIF}
   GameDiagnostics,
   GameWindow,
   GameGraphics,
@@ -572,6 +582,9 @@ var
 
 begin
   inherited InitializeLayout;
+{$IFDEF NATIVE_SHUMERCS}
+  ProtectorateWarPanel := ContentPanel.FindByNameRecursive('ShuHQWarPanel');
+{$ENDIF}
   HudSize := GetMobileHudLayoutSize;
   HudScale := Min(GameScreenWidth / HudSize.X, GameScreenHeight / HudSize.Y);
   HudOffset := Classes.Point((HudSize.X shr 1) - (GameScreenWidth shr 1), (HudSize.Y shr 1) - (GameScreenHeight shr 1));
@@ -2712,6 +2725,49 @@ begin
   InvalidateTransientControl;
 end;
 
+{$IFDEF NATIVE_SHUMERCS}
+procedure TfStarMap.RefreshProtectorateWarBar;
+var
+  Bar, MidFrame, RightFrame, Title, ValueLabel: TObjectGI;
+  Progress, Width: Integer;
+begin
+  if ProtectorateWarPanel = nil then
+    Exit;
+  Progress := GetProtectorateWarBarProgress;
+  if Progress < 0 then
+  begin
+    ProtectorateWarPanel.SetActive(False);
+    Exit;
+  end;
+  Bar := ProtectorateWarPanel.FindByNameRecursive('ShuHQWarBar');
+  ValueLabel := ProtectorateWarPanel.FindByNameRecursive('ShuHQWarValue');
+  if not (Bar is TStatusBarGI) or not (ValueLabel is TLabelGI) then
+    Exit;
+  Width := Max(400, GameScreenWidth div 2);
+  if ProtectorateWarPanel.ClientSize.X <> Width then
+  begin
+    ProtectorateWarPanel.SetSize(Classes.Point(Width, 48));
+    MidFrame := ProtectorateWarPanel.FindByNameRecursive('ShuHQWarFrameM');
+    RightFrame := ProtectorateWarPanel.FindByNameRecursive('ShuHQWarFrameR');
+    Title := ProtectorateWarPanel.FindByNameRecursive('ShuHQWarTitle');
+    if MidFrame <> nil then
+      MidFrame.SetSize(Classes.Point(Width - 32, 48));
+    if RightFrame <> nil then
+      RightFrame.SetPosition(Classes.Point(Width - 16, 0));
+    if Title <> nil then
+      Title.SetSize(Classes.Point(Width div 2 - 14, 18));
+    Bar.SetSize(Classes.Point(Width - 20, 20));
+    ValueLabel.SetPosition(Classes.Point(Width div 2, 3));
+    ValueLabel.SetSize(Classes.Point(Width div 2 - 14, 18));
+  end;
+  ProtectorateWarPanel.SetPosition(Classes.Point(-(Width div 2), 6 - GameScreenHeight div 2));
+  if not ProtectorateWarPanel.Active or (TStatusBarGI(Bar).Value <> Progress) then
+    TLabelGI(ValueLabel).SetText(IntToStr(Progress) + ' %');
+  TStatusBarGI(Bar).SetValue(Progress);
+  ProtectorateWarPanel.SetActive(True);
+end;
+{$ENDIF}
+
 procedure TfStarMap.DrawFrame;
 var
   RectNode: TRectGR;
@@ -2722,6 +2778,9 @@ var
 begin
   UpdateSpaceZoom;
   RefreshHullStatus;
+{$IFDEF NATIVE_SHUMERCS}
+  RefreshProtectorateWarBar;
+{$ENDIF}
   if (TouchItem <> nil) and not TouchItemSelectionValid then
     ClearTouchItem;
   Stage := 0;
@@ -5014,7 +5073,7 @@ begin
       begin
         with GetByName('InfoShipEmRace') as TImageGI do
         begin
-          SetImagePath(GetFactionEmblemPath((Obj as TShip).GetFactionNameKey));
+          SetImagePath(GetFactionEmblemPath((Obj as TShip).GetFactionEmblemKey));
           SetImageKindX(ikxCenter);
           SetImageKindY(ikyCenter);
           SetActive(True);

@@ -1465,7 +1465,7 @@ begin
   begin
     with GetByName('InfoShipEmRace') as TImageGI do
     begin
-      SetImagePath(GetFactionEmblemPath(Ship.GetFactionNameKey));
+      SetImagePath(GetFactionEmblemPath(Ship.GetFactionEmblemKey));
       SetImageKindX(ikxRight);
       SetImageKindY(ikyBottom);
       SetActive(True);

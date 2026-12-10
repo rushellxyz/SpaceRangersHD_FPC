@@ -168,6 +168,9 @@ type
     function RelationToRanger(RangerIndex: Integer): Integer;
     procedure SetRelationLevelToRanger(Ranger: Pointer; Level: TRelationLevel);
     procedure ChangeRelationToRanger(Ranger: Pointer; Amount: Integer);
+  private
+    function BaseRelationToShip(Ship: TObject): TPercent;
+  public
     function RelationToShip(Ship: TObject): TPercent;
     function GetRelationLevelToShip(Ship: Pointer): TRelationLevel;
     function GetRelationLevelTextToShip(Ship: Pointer): WideString;
@@ -209,6 +212,9 @@ var
 implementation
 
 uses
+{$IFDEF NATIVE_SHUMERCS}
+  ShuMercsNative,
+{$ENDIF}
   GameDiagnostics,
   GI_Tail,
   GR_Main,
@@ -4895,6 +4901,14 @@ begin
 end;
 
 function TPlanet.RelationToShip(Ship: TObject): TPercent;
+begin
+  Result := BaseRelationToShip(Ship);
+{$IFDEF NATIVE_SHUMERCS}
+  Result := ApplyRenovationPlanetFloor(Self, Ship, Result);
+{$ENDIF}
+end;
+
+function TPlanet.BaseRelationToShip(Ship: TObject): TPercent;
 begin
   if (GetPlayer <> nil)
       and (GetPlayer = Ship)

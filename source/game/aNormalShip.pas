@@ -84,6 +84,9 @@ procedure ProcessSystemLiberationRewards(SourceShip: TNormalShip; Star: TStar);
 implementation
 
 uses
+{$IFDEF NATIVE_SHUMERCS}
+  ShuMercsNative,
+{$ENDIF}
   GameDiagnostics,
   EC_Str,
   aGalaxyEvent,
@@ -1470,27 +1473,67 @@ begin
 end;
 
 function TNormalShip.GetRankName: WideString;
+{$IFDEF NATIVE_SHUMERCS}
+var
+  Key: WideString;
+{$ENDIF}
 begin
+{$IFDEF NATIVE_SHUMERCS}
+  Key := ProtectorateRankTextKey(Id, 'Name');
+  if Key <> '' then
+    Exit(LocalizedText(Key));
+{$ENDIF}
   Result := LocalizedText('Rank.' + CoalitionRankNames[Rank] + '.Name');
 end;
 
 function TNormalShip.GetRankLongName: WideString;
+{$IFDEF NATIVE_SHUMERCS}
+var
+  Key: WideString;
+{$ENDIF}
 begin
+{$IFDEF NATIVE_SHUMERCS}
+  Key := ProtectorateRankTextKey(Id, 'NameBig');
+  if Key <> '' then
+    Exit(LocalizedText(Key));
+{$ENDIF}
   Result := LocalizedText('Rank.' + CoalitionRankNames[Rank] + '.NameBig');
 end;
 
 function TNormalShip.GetRankDescription: WideString;
+{$IFDEF NATIVE_SHUMERCS}
+var
+  Key: WideString;
+{$ENDIF}
 begin
+{$IFDEF NATIVE_SHUMERCS}
+  Key := ProtectorateRankTextKey(Id, 'Text');
+  if Key <> '' then
+    Exit(LocalizedColorText(Key));
+{$ENDIF}
   Result := LocalizedColorText('Rank.' + CoalitionRankNames[Rank] + '.Text');
 end;
 
 function TNormalShip.GetNextRankName: WideString;
+{$IFDEF NATIVE_SHUMERCS}
+var
+  Key: WideString;
+{$ENDIF}
 begin
+{$IFDEF NATIVE_SHUMERCS}
+  Key := ProtectorateRankTextKey(Id, 'Name', True);
+  if Key <> '' then
+    Exit(LocalizedText(Key));
+{$ENDIF}
   Result := LocalizedText('Rank.' + CoalitionRankNames[Rank + 1] + '.Name');
 end;
 
 function TNormalShip.GetRankPointsToNextRank: Word;
 begin
+{$IFDEF NATIVE_SHUMERCS}
+  if IsProtectorateHead(Id) then
+    Exit(0);
+{$ENDIF}
   if (Rank < 7) and (CoalitionRankPointThresholds[Rank] > RankPoints) then
     Result := CoalitionRankPointThresholds[Rank] - RankPoints
   else

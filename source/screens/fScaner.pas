@@ -1593,7 +1593,7 @@ begin
     (GetByName('InfoPrice') as TLabelGI).SetText('-');
   with GetByName('EmRace') as TImageGI do
   begin
-    SetImagePath(GetFactionEmblemPath(ShipToInspect.GetFactionNameKey));
+    SetImagePath(GetFactionEmblemPath(ShipToInspect.GetFactionEmblemKey));
     SetImageKindX(ikxCenter);
     SetImageKindY(ikyCenter);
   end;

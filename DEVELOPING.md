@@ -129,6 +129,111 @@ Clones retain the original failure and share its logging identity. Workers log
 terminal failures where they occur. C callbacks return an error after capture;
 raise only after returning to Pascal, never through C.
 
+## ShuMercs native script imports
+
+The FPC host resolves `ImportedFunction(library, function)` against the
+`Data.ScriptLibs` declarations in the merged configuration. A declaration can
+alias an export and specify its types. The host stores the script-visible
+library and alias as text and uses a registry slot at runtime. The dispatcher
+converts script values into callback arguments, keeping object handles at
+pointer width. This path never calls the operating system's DLL loader.
+Set `SR_LOG_LEVEL=debug` to log individual bindings under `script-import`.
+
+The audited Windows files are PE32 DLLs for i386. Both import
+`KERNEL32.dll` and `OLEAUT32.dll`. The former supplies process/module and
+memory protection functions, and the latter supplies BSTR allocation and
+cleanup. Renovation also imports virtual memory queries and allocation and
+file I/O. The parameterized exports examined use the x86 caller-cleaned stack
+convention (cdecl), with integer and pointer results in EAX. The Ranks DLL
+also publishes eleven decorated `_Name@0` aliases for zero-argument entry
+points. Those aliases share the same addresses as the undecorated exports.
+The DLLs use original Delphi object layouts and target addresses in the
+original executable. An x86 instruction translator or Windows API layer alone
+would leave those game interfaces incompatible with the FPC executable.
+
+**`ShuMercsHQ_Ranks.dll`** (SHA-256
+`51e3370e6304d3c5099dc9dae2ff019aab46e156c4ec8ec8f71e8b0563c2f8d8`)
+has these 20 undecorated exports.
+
+- Ported in Pascal are `ProtRanksSet`, `ProtRanksRemove`, `ProtRanksClear`,
+  `ProtRanksCount`, `ProtRanksVersion`, `ProtFactionVersion`,
+  `ProtRanksInit`, `ProtRanksImages`, `ProtPlayerEmblem`,
+  `ProtWarBarInit`, `ProtWarBarShow` and its alias `ProtWarBar`.
+  The rank table holds 512 IDs, clamps ranks to 0–8 and supports updates and
+  removal. The rank table and UI state are reset when a galaxy is destroyed.
+- Still require a port are `ProtFactionInit`, `ProtFactionRefresh`, `ProtFactionChained`,
+  `ProtFactionWar`, `ProtStarPresence`, `ProtStarCount`, `ProtKCSet`,
+  and `ProtGuestSet`. `ProtFactionInit` installs eight independently
+  tracked hooks. Its wrappers refresh effective war state and influence how
+  the engine handles faction presence and ship interactions. The script
+  combines this mask with hooks from `ProtX28` and expects 1023.
+
+`ProtRanksInit` at RVA `$1670` scans the Windows executable for four rank
+text routines and the rank-point query, then uses `VirtualProtect` and
+`FlushInstructionCache` to install jumps. Its image setup at RVA `$1B40`
+also redirects rank lookup and image resource selection in the ship and
+rating views. FPC does these lookups in `TNormalShip`, `TfShip2` and
+`TfRating2`, using the existing `RankProtectorate` strings and
+`2PtRank1` through `2PtRank9` assets. Image initialization reports success
+only when both sets of nine resources are available. The war bar uses the
+mod's controls and passes the script's clamped progress to the rendering
+thread. The emblem override applies to the visual ship badge.
+
+**`ShuMercs_Renovation.dll`** (SHA-256
+`e6b825be084dd5db1ba8aadc3a7b28a083ffd16a48b9b971d9ee6e6b79306001`)
+has 37 exports.
+
+- Ported in Pascal are `RenStarDays`, `RenDropHas`, `RenDropTake`,
+  `RenTypeShow`, `RenPlanetFloor` and `RenLoadReset`. The first three
+  read the saved days-since-visit field and check or extract an item from a
+  ship's guaranteed death drops. Extraction leaves the object alive for the
+  caller to move or free. The title override uses the existing ship type,
+  full-name and character-name methods. The relation floor keeps the
+  player's effective relation at 30 or above on the selected planet.
+- Still require a port are `RenBail`, `RenBdTest`, `RenBuyDrop`, `RenCargoTest`,
+  `RenDllOn`, `RenDllTest`, `RenDocsWindow`, `RenEmbTest`, `RenEmployer`,
+  `RenEmployerTest`, `RenHQGuard`, `RenHQTest`, `RenHopeTest`, `RenHqlTest`,
+  `RenKit`, `RenLibTest`, `RenMusTest`, `RenOp`,
+  `RenPwTest`, `RenReloc`, `RenRelocTest`, `RenSab`,
+  `RenSabOpen`, `RenSabTest`, `RenSpy`, `RenSpyTest`, `RenSquad`,
+  `RenSquadTest`, `RenTypeTest`, `RenWatch` and `RenWatchTest`.
+
+`RenLoadReset` at RVA `$D4B0` clears transient fields used by multiple
+features and calls an internal routine at RVA `$D5B0`. That routine checks
+tracked Delphi UI objects with `VirtualQuery`, calls into their control
+handlers to restore state and clears its list. The native reset clears the
+ported title and planet selection, retaining their installed status. The
+other features must extend the native reset as their state and UI paths are
+ported. `RenHQGuard` installs more than a docking check. It installs or
+shares several patches, including the station permission and faction
+paths and the sabotage-related hook setup. The mod calls it on turn 1
+and ignores the returned capability bits. A partial docking implementation
+would therefore allow play with missing HQ behavior.
+
+**`ShuMercsHQ_Prot.dll`** (SHA-256
+`54f0beb274ffb84ae05dabc58bd90cd852fb668807d8b31cd065dd8d2d29cd45`)
+is a separate PE32 i386 DLL with 183 named exports and the same system DLL
+dependencies. `ProtectorateMapDll` is enabled in the audited configuration.
+The initial script has a block of imports for this DLL, and the load-time
+`ProtLibLink` imports it when that setting is enabled. It handles more
+than map display. The script also relies on it for territory, military
+orders, faction diplomacy, operatives, news, save emblems and campaign
+endings. Some of these calls, including alternate text and campaign
+event controls, are made directly by `ProtCondSync`. The remaining
+integration needs ports in the corresponding gameplay systems.
+
+Required imports with no registered implementation raise
+`EScriptImportError`. Optional save rebinding logs the failure and keeps
+the import identity so that an attempted call can report it. Linux
+reproduction with the original mod files still stops at `ProtFactionInit`
+when loading the Voyager HQ save and at `RenHQGuard` when advancing the
+first turn of generation with both mods enabled.
+
+After a Linux x86-64 release build, run
+`python3 tests/run_native_script_imports.py`. The integration tests use
+synthetic `ScriptLibs` declarations in the real script interpreter and
+require no asset files or DLLs.
+
 ## Formatting
 
 Pascal source uses [pasfmt](https://github.com/integrated-application-development/pasfmt)

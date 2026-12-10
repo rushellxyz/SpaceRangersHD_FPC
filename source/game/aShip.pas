@@ -290,6 +290,7 @@ type
     procedure RefreshTechKnowledgeAtLocation;
     function GetLocalizedTypeName: WideString;
     function GetFactionNameKey: WideString;
+    function GetFactionEmblemKey: WideString;
     function GetDefaultHullType: THullType;
     function NextRandomInteger(Minimum: Integer; Maximum: Integer): Integer;
     function GetSpaceInfoText: WideString;
@@ -784,6 +785,9 @@ function CalculateRoundedFuelCost(Amount: Integer; OwnerId: TOwnerId): Integer;
 implementation
 
 uses
+{$IFDEF NATIVE_SHUMERCS}
+  ShuMercsNative,
+{$ENDIF}
   GameDiagnostics,
   GameWindow,
   SE_Process,
@@ -2461,6 +2465,11 @@ end;
 
 function TShip.GetLocalizedTypeName: WideString;
 begin
+{$IFDEF NATIVE_SHUMERCS}
+  Result := RenovationPlayerTitle(Self, False);
+  if Result <> '' then
+    Exit;
+{$ENDIF}
   if TypeNameOverrideKey <> '' then
     Result := LocalizedText('ShipType.TypeName.' + TypeNameOverrideKey)
   else if (Self is TWarrior) and ((Self as TWarrior).WarriorType = wtFlagship) then
@@ -2477,6 +2486,16 @@ begin
     Result := DominatorSeriesNames[(Self as TKling).DominatorSeries]
   else
     Result := OwnerInfo[OwnerId].InternalName;
+end;
+
+function TShip.GetFactionEmblemKey: WideString;
+begin
+{$IFDEF NATIVE_SHUMERCS}
+  Result := ProtectorateEmblemKey(Self);
+  if Result <> '' then
+    Exit;
+{$ENDIF}
+  Result := GetFactionNameKey;
 end;
 
 function TShip.GetDefaultHullType: THullType;

@@ -212,6 +212,9 @@ var
 implementation
 
 uses
+{$IFDEF NATIVE_SHUMERCS}
+  ShuMercsNative,
+{$ENDIF}
   GameDiagnostics,
   TextQuest,
   EC_Cache,
@@ -1040,6 +1043,11 @@ function TRanger.GetFullName(const Separator: WideString): WideString;
 var
   Path, Text: WideString;
 begin
+{$IFDEF NATIVE_SHUMERCS}
+  Text := RenovationPlayerTitle(Self, False);
+  if Text <> '' then
+    Exit(Text + Separator + Name);
+{$ENDIF}
   if TypeNameOverrideKey = '' then
     Result := LocalizedText('ShipType.' + OwnerToSys(RaceToOwner(PilotRace)) + '.' + GetTypeNameKey) + Separator + Name
   else
@@ -1090,6 +1098,11 @@ var
   Values: TRangerCareerValues;
   Text, Path: WideString;
 begin
+{$IFDEF NATIVE_SHUMERCS}
+  Result := RenovationPlayerTitle(Self, True);
+  if Result <> '' then
+    Exit;
+{$ENDIF}
   Best := 0;
   Result := 'Error in CharacterName';
   Path := 'ShipCharacter';

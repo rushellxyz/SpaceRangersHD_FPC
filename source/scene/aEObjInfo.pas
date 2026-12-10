@@ -309,7 +309,7 @@ begin
       else
         Ships[Index].CombatStatusText := Ship.GetCombatStatusDescription(StatusCount, True);
       Ships[Index].CombatStatusCount := StatusCount;
-      Ships[Index].Faction := Ship.GetFactionNameKey;
+      Ships[Index].Faction := Ship.GetFactionEmblemKey;
     end;
     Stage := 3;
     SetLength(Items, Star.Items.Count);

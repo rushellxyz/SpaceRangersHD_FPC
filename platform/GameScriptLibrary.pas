@@ -27,11 +27,14 @@ begin
 {$IFDEF NATIVE_SCRIPT_MODS}
   Result := LoadNativeScriptLibrary(FileName);
   if Result <> 0 then
+  begin
+    LogGameMessage(gllInfo, 'script-import', 'Using built-in script library for ' + FileName);
     Exit;
+  end;
 {$ENDIF}
   // Even Win32 FPC objects do not have the original Delphi layout/VMT ABI.
   // Never substitute the original DLL when its portable implementation is off.
-  raise EScriptImportError.Create('Native script library is disabled or unavailable: ' + FileName);
+  raise EScriptImportError.Create('No built-in script library for ' + FileName + ' (external DLL execution is disabled)');
 end;
 
 function FreeScriptLibrary(Handle: Cardinal): Boolean;

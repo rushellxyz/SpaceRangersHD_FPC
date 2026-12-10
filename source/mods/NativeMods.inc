@@ -1,7 +1,8 @@
-// Native DLL replacements are enabled by default. Uncomment either switch
+// Native DLL replacements are enabled by default. Uncomment a switch
 // below to omit that integration, or pass the same symbol with FPC's -d option.
 // {$DEFINE DISABLE_UTILITY_FUNCTIONS_PACK}
 // {$DEFINE DISABLE_AUTOSEARCH}
+// {$DEFINE DISABLE_SHUMERCS_NATIVE}
 
 {$IFNDEF DISABLE_UTILITY_FUNCTIONS_PACK}
   {$DEFINE NATIVE_UTILITY_FUNCTIONS_PACK}
@@ -9,6 +10,9 @@
 {$IFNDEF DISABLE_AUTOSEARCH}
   {$DEFINE NATIVE_AUTOSEARCH}
 {$ENDIF}
-{$IF Defined(NATIVE_UTILITY_FUNCTIONS_PACK) or Defined(NATIVE_AUTOSEARCH)}
+{$IFNDEF DISABLE_SHUMERCS_NATIVE}
+  {$DEFINE NATIVE_SHUMERCS}
+{$ENDIF}
+{$IF Defined(NATIVE_UTILITY_FUNCTIONS_PACK) or Defined(NATIVE_AUTOSEARCH) or Defined(NATIVE_SHUMERCS)}
   {$DEFINE NATIVE_SCRIPT_MODS}
 {$ENDIF}

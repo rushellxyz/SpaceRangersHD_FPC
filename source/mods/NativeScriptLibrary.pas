@@ -21,7 +21,9 @@ implementation
 
 uses
   SysUtils,
-  EC_Str;
+  EC_Str,
+  GameScriptLibrary,
+  GameDiagnostics;
 
 type
   TNativeExport = record
@@ -33,7 +35,7 @@ var
   Libraries: array of WideString;
   NativeExports: array of TNativeExport;
 
-function LibraryKey(const Path: WideString): WideString;
+function LibraryKey(const Path: WideString; BaseNameOnly: Boolean): WideString;
 var
   S: WideString;
   I: Integer;
@@ -42,24 +44,33 @@ begin
   for I := 1 to Length(S) do
     if S[I] = '\' then
       S[I] := '/';
-  I := Length(S);
-  while (I > 0) and (S[I] <> '/') do
-    Dec(I);
-  Result := LowerCase(Copy(S, I + 1, MaxInt));
+  if BaseNameOnly then
+  begin
+    I := Length(S);
+    while (I > 0) and (S[I] <> '/') do
+      Dec(I);
+    Delete(S, 1, I);
+  end;
+  Result := LowerCase(S);
   if Copy(Result, Length(Result) - 3, 4) = '.dll' then
     Delete(Result, Length(Result) - 3, 4);
 end;
 
-function LoadNativeScriptLibrary(const Path: WideString): Cardinal;
+function FindLibrary(const Key: WideString): Cardinal;
 var
   I: Integer;
-  Key: WideString;
 begin
-  Key := LibraryKey(Path);
   for I := 0 to High(Libraries) do
     if Libraries[I] = Key then
       Exit(I + 1);
   Result := 0;
+end;
+
+function LoadNativeScriptLibrary(const Path: WideString): Cardinal;
+begin
+  Result := FindLibrary(LibraryKey(Path, False));
+  if Result = 0 then
+    Result := FindLibrary(LibraryKey(Path, True));
 end;
 
 function FreeNativeScriptLibrary(Handle: Cardinal): Boolean;
@@ -79,17 +90,18 @@ procedure RegisterNativeScriptFunction(const LibraryName, Signature: WideString;
 var
   Handle: Cardinal;
   N, I: Integer;
-  ExportName: WideString;
+  ExportName, Key: WideString;
 begin
   ExportName := ExtractDelimitedPartW(Signature, 1, ',');
-  Handle := LoadNativeScriptLibrary(LibraryName);
+  Key := LibraryKey(LibraryName, False);
+  Handle := FindLibrary(Key);
   if Handle = 0 then
   begin
     if Length(Libraries) >= $FFFF then
       raise ExceptionExpressionEC.Create('Too many native script libraries');
     SetLength(Libraries, Length(Libraries) + 1);
     Handle := Length(Libraries);
-    Libraries[Handle - 1] := LibraryKey(LibraryName);
+    Libraries[Handle - 1] := Key;
   end;
   // Registration can be repeated while rebuilding the script scope.
   for I := 0 to High(NativeExports) do
@@ -124,7 +136,7 @@ begin
         Text := NativeExports[I].Signature;
       Count := CountDelimitedPartsW(Text, ',');
       if Count <> CountDelimitedPartsW(NativeExports[I].Signature, ',') then
-        raise ExceptionExpressionEC.Create('Native library signature argument count: ' + ExportName);
+        raise EScriptImportError.Create('Native signature argument count mismatch: ' + Text + ' (expected ' + NativeExports[I].Signature + ')');
       SetLength(Data, Count);
       Data[1] := I + 1;
       for J := 0 to Count - 1 do
@@ -133,7 +145,7 @@ begin
           Continue;
         Kind := ExtractDelimitedPartW(Text, J, ',');
         if Kind <> ExtractDelimitedPartW(NativeExports[I].Signature, J, ',') then
-          raise ExceptionExpressionEC.Create('Native library signature type: ' + ExportName);
+          raise EScriptImportError.Create('Native signature type mismatch: ' + Text + ' (expected ' + NativeExports[I].Signature + ')');
         if Kind = 'void' then
           Data[J] := Ord(lvVoid)
         else if Kind = 'int' then
@@ -145,7 +157,7 @@ begin
         else if Kind = 'str' then
           Data[J] := Ord(lvString)
         else
-          raise ExceptionExpressionEC.Create('Unsupported native library type: ' + Kind);
+          raise EScriptImportError.Create('Unsupported native library type: ' + Kind);
       end;
       // Rebinding must retain the saved library/alias identity: ConvertToKind
       // clears StringValue even when the cell is already a library function.
@@ -183,12 +195,13 @@ var
   ReturnKind: TLibraryValueKind;
 begin
   if Length(Cell.LibraryFunData) < 2 then
-    raise ExceptionExpressionEC.Create('Unresolved native library function: ' + Cell.GetString);
+    raise EScriptImportError.Create('Unresolved native library function: ' + Cell.GetString);
   Slot := Cell.LibraryFunData[1];
   if (Slot < 1) or (Slot > Length(NativeExports)) then
-    raise ExceptionExpressionEC.Create('Unresolved native library function: ' + Cell.GetString);
+    raise EScriptImportError.Create('Unresolved native library function: ' + Cell.GetString);
   if Length(Cell.LibraryFunData) <> Length(av) + 1 then
-    raise ExceptionExpressionEC.Create('Count variable: ' + Cell.Name);
+    raise EScriptImportError.Create('Wrong argument count calling ' + Cell.GetString + ' (expected ' + IntToStr(Length(Cell.LibraryFunData) - 2)
+        + ', got ' + IntToStr(Length(av) - 1) + ')');
   // A script may assign the result back into the variable holding the callee.
   ReturnKind := TLibraryValueKind(Cell.LibraryFunData[0]);
   SetLength(Args, Length(av));
@@ -216,7 +229,12 @@ begin
         end;
       end;
     end;
-    NativeExports[Slot - 1].Callback(Args, Code);
+    try
+      NativeExports[Slot - 1].Callback(Args, Code);
+    except
+      AddCurrentGameExceptionContext('calling native script export ' + Cell.GetString);
+      raise;
+    end;
     av[0].ResetKind(vkEmpty);
     case ReturnKind of
       lvInt: av[0].SetInt(Args[0].GetInt);

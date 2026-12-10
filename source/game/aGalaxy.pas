@@ -611,7 +611,7 @@ type
     procedure SaveToBuffer(Buffer: TBufEC);
   end;
 
-  TStar = class(TObject)
+  TStar = class(TRegisteredGameObject)
     Id: Cardinal;
     GenerationSeed: Cardinal;
     RandomState: Cardinal;
@@ -800,6 +800,9 @@ uses
 {$ENDIF}
 {$IFDEF NATIVE_AUTOSEARCH}
   AutoSearch,
+{$ENDIF}
+{$IFDEF NATIVE_SHUMERCS}
+  ShuMercsNative,
 {$ENDIF}
 {$IFDEF MSWINDOWS}
   Windows,
@@ -1036,6 +1039,9 @@ begin
 {$ENDIF}
 {$IFDEF NATIVE_AUTOSEARCH}
   ResetAutoSearch;
+{$ENDIF}
+{$IFDEF NATIVE_SHUMERCS}
+  ResetShuMercsNative;
 {$ENDIF}
   Destroying := True;
   if GR_Main.CCInterface.GetProtectedStateXorSeed <> 0 then

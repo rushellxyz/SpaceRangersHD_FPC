@@ -368,6 +368,9 @@ function CompareStoredItems(Left: PStorageEntry; Right: PStorageEntry; Sort: TPl
 implementation
 
 uses
+{$IFDEF NATIVE_SHUMERCS}
+  ShuMercsNative,
+{$ENDIF}
   GameDiagnostics,
   GI_GI,
   aCalc,
@@ -452,6 +455,19 @@ begin
     Result := 'GI,Bm.FormShip2.PRank' + IntToStr(Integer(Rank) + 1) + 's'
   else
     RaiseWideMessage('No image for rank in function PirateRankToImageSmall(tr: TPirateRank): WideString;');
+end;
+
+function ShipRankImage(Ship: TNormalShip; Small: Boolean): WideString;
+begin
+{$IFDEF NATIVE_SHUMERCS}
+  Result := ProtectorateRankImage(Ship.Id, 'FormShip2');
+  if Result <> '' then
+    Exit;
+{$ENDIF}
+  if Small then
+    Result := RankToImageSmall(Ship.Rank)
+  else
+    Result := RankToImage(Ship.Rank);
 end;
 
 procedure InitializePlayerHoldView;
@@ -1251,7 +1267,7 @@ begin
     else if PlayerHoldShip is TTranclucator then
       SetImagePath(RankToImage(3))
     else if (PlayerHoldShip is TNormalShip) and (PlayerHoldShip.OwnerId <> oiPirate) then
-      SetImagePath(RankToImage((PlayerHoldShip as TNormalShip).Rank))
+      SetImagePath(ShipRankImage(PlayerHoldShip as TNormalShip, False))
     else
       SetActive(False);
   end;
@@ -2101,7 +2117,7 @@ begin
         Exit;
       if (Sender.ControlName = 'RankI') or (Sender.ControlName = 'RankAdd') then
       begin
-        Path := ExtractDelimitedPartW(RankToImageSmall(Ship.Rank), 1, ',');
+        Path := ExtractDelimitedPartW(ShipRankImage(Ship, True), 1, ',');
         with GetByName('RankImage') as TGraphBufGI do
         begin
           SourceHasPerPixelAlpha := True;
@@ -7810,9 +7826,9 @@ begin
     (GetByName('InfoPrice') as TLabelGI).SetText(IntToStr(PlayerHoldShip.CargoGoods[Good].TotalCost));
     with GetByName('EmRace') as TImageGI do
     begin
-      if GetImagePath <> GetFactionEmblemPath(PlayerHoldShip.GetFactionNameKey) then
+      if GetImagePath <> GetFactionEmblemPath(PlayerHoldShip.GetFactionEmblemKey) then
         Changed := True;
-      SetImagePath(GetFactionEmblemPath(PlayerHoldShip.GetFactionNameKey));
+      SetImagePath(GetFactionEmblemPath(PlayerHoldShip.GetFactionEmblemKey));
       SetImageKindX(ikxCenter);
       SetImageKindY(ikyCenter);
     end;
@@ -7876,7 +7892,7 @@ begin
     (GetByName('InfoPrice') as TLabelGI).SetText(IntToStr(Goods.Cost));
     with GetByName('EmRace') as TImageGI do
     begin
-      SetImagePath(GetFactionEmblemPath(PlayerHoldShip.GetFactionNameKey));
+      SetImagePath(GetFactionEmblemPath(PlayerHoldShip.GetFactionEmblemKey));
       SetImageKindX(ikxCenter);
       SetImageKindY(ikyCenter);
     end;

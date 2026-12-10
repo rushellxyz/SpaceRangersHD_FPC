@@ -4169,6 +4169,7 @@ var
   ImportName: WideString;
 begin
   ImportName := Cell.AsString;
+  Cell.Resolve.SetLibrarySignature([]);
   if ScriptLibraryCache = nil then
     ScriptLibraryCache := TLibraryCache.Create;
   try
@@ -4176,13 +4177,11 @@ begin
   except
     on E: EScriptImportError do
     begin
-      LogGameMessage(gllWarning, 'script', ScriptName + ': ' + UnicodeString(E.Message));
-      Cell.ConvertToKind(vkEmpty);
+      LogGameMessage(gllWarning, 'script-import', 'Could not rebind ' + ImportName + ' in ' + ScriptName + ': ' + UnicodeString(E.Message));
     end;
   else
     begin
-      LogCurrentGameException('script', 'Importing ' + ImportName + '; script=' + ScriptName, gllWarning);
-      Cell.ConvertToKind(vkEmpty);
+      LogCurrentGameException('script-import', 'Importing ' + ImportName + '; script=' + ScriptName, gllWarning);
     end;
   end;
 end;
@@ -4556,9 +4555,15 @@ begin
   if Signature <> '' then
     ExportName := ExtractDelimitedPartW(Signature, 1, ',');
   if InitNativeScriptFunction(Cell, ModuleHandle, ExportName, Signature) then
+  begin
+    if GameLogEnabled(gllDebug) then
+      LogGameMessage(gllDebug, 'script-import', 'Bound ' + LibraryName + '.' + Name + ' to ' + NativeScriptLibraryName(ModuleHandle) + '.' + ExportName);
     Exit;
+  end;
+  raise EScriptImportError.Create('No built-in implementation for ' + LibraryName + '.' + Name + ' (export ' + ExportName + ')');
+{$ELSE}
+  raise EScriptImportError.Create('Script libraries are disabled: ' + LibraryName + '.' + Name);
 {$ENDIF}
-  raise EScriptImportError.Create('Library function not found: ' + LibraryName + '.' + Name);
 end;
 
 procedure TLibraryHandler.InitAllFunctions(Scope: TVarArrayEC);
@@ -4688,8 +4693,16 @@ begin
 end;
 
 procedure TLibraryCache.InitFunction(Cell: TVarEC);
+var
+  ImportName: WideString;
 begin
-  GetLib(ExtractDelimitedPartW(Cell.AsString, 0, ',')).InitFunction(Cell);
+  ImportName := Cell.AsString;
+  try
+    GetLib(ExtractDelimitedPartW(ImportName, 0, ',')).InitFunction(Cell);
+  except
+    AddCurrentGameExceptionContext('binding script import ' + ImportName);
+    raise;
+  end;
 end;
 
 procedure ExecuteScriptText(SourceText: WideString; Scope: TVarArrayEC);

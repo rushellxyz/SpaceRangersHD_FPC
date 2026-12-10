@@ -81,6 +81,9 @@ function ShowRangerRating(Parent: TMessageLoopGI): Boolean;
 implementation
 
 uses
+{$IFDEF NATIVE_SHUMERCS}
+  ShuMercsNative,
+{$ENDIF}
   aGalaxyStruct,
   GI_Panel,
   GR_GraphBuf,
@@ -881,6 +884,11 @@ var
 
   function GetRatingRankImagePath(Rank: TShipRank): WideString; { Nested in TfRating2.CreateRow; caller supplies its parent frame. }
   begin
+{$IFDEF NATIVE_SHUMERCS}
+    Result := ProtectorateRankImage(Ranger.Id, 'FormRating2');
+    if Result <> '' then
+      Exit;
+{$ENDIF}
     if Rank = 0 then
       Result := 'GI,Bm.FormRating2.' + GiResourceSuffix + 'Rank1'
     else if Rank = 1 then

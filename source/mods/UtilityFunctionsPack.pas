@@ -87,8 +87,8 @@ function UtilityObject(Value: PtrUInt): TObject;
 begin
   UtilityRequireGalaxy;
   // Never inspect a script-supplied VMT before proving that the address is an
-  // allocated game object. TStar predates TObjectEx and belongs to Stars.
-  if (Value = 0) or (not IsLiveGameObject(Pointer(Value)) and ((Galaxy.Stars = nil) or (Galaxy.Stars.IndexOf(Pointer(Value)) < 0))) then
+  // allocated game object.
+  if not IsLiveGameObject(Pointer(Value)) then
     UtilityError('Invalid or expired object');
   Result := TObject(Value);
 end;
