@@ -11,8 +11,14 @@ program Rangers;
 {$IF not Defined(WASI) and not Defined(ANDROID) and not Defined(SRHD_IOS) and not Defined(SWITCH)}
   {$R Rangers.res}
 {$ENDIF}
+{$IF Defined(MSWINDOWS) or (Defined(DARWIN) and not Defined(SRHD_IOS)) or (Defined(LINUX) and not Defined(ANDROID))}
+  {$DEFINE DESKTOP_CRASH_GUIDE}
+{$ENDIF}
 
 uses
+{$IFDEF MSWINDOWS}
+  Uuchar,
+{$ENDIF}
 {$IFDEF SWITCH}
   NxThreads,
 {$ENDIF}
@@ -459,6 +465,60 @@ begin
   end;
 end;
 
+{$IFDEF DESKTOP_CRASH_GUIDE}
+{$IFNDEF MSWINDOWS}
+function SpawnGuideEditor(var PID: LongInt; Command: PAnsiChar;
+  FileActions, Attributes: Pointer; Arguments, Environment: PPAnsiChar): LongInt;
+  cdecl; external 'c' name 'posix_spawnp';
+{$ENDIF}
+
+var
+  CrashGuidePath: UnicodeString;
+
+procedure OpenCrashGuide;
+var
+  Opened: Boolean;
+{$IFDEF MSWINDOWS}
+  SystemDirectory: array[0..MAX_PATH] of WideChar;
+  DirectoryLength: Cardinal;
+  Editor, Parameters: UnicodeString;
+{$ELSE}
+  PID: LongInt;
+  Path: UTF8String;
+  Arguments: array[0..3] of PAnsiChar;
+{$ENDIF}
+begin
+  if not FileExists(CrashGuidePath) then
+    Exit;
+{$IFDEF MSWINDOWS}
+  DirectoryLength := GetSystemDirectoryW(@SystemDirectory[0], Length(SystemDirectory));
+  Opened := (DirectoryLength > 0) and (DirectoryLength < Length(SystemDirectory));
+  if Opened then
+  begin
+    SetString(Editor, PWideChar(@SystemDirectory[0]), DirectoryLength);
+    Editor := IncludeTrailingPathDelimiter(Editor) + 'notepad.exe';
+    Parameters := '"' + CrashGuidePath + '"';
+    Opened := PtrInt(ShellExecuteW(0, 'open', PWideChar(Editor), PWideChar(Parameters), nil, SW_SHOWNORMAL)) > 32;
+  end;
+{$ELSE}
+  Path := UTF8Encode(CrashGuidePath);
+  {$IFDEF DARWIN}
+  Arguments[0] := '/usr/bin/open';
+  Arguments[1] := '-t';
+  Arguments[2] := PAnsiChar(Path);
+  Arguments[3] := nil;
+  {$ELSE}
+  Arguments[0] := 'xdg-open';
+  Arguments[1] := PAnsiChar(Path);
+  Arguments[2] := nil;
+  {$ENDIF}
+  Opened := SpawnGuideEditor(PID, Arguments[0], nil, nil, @Arguments[0], System.EnvP) = 0;
+{$ENDIF}
+  if not Opened then
+    LogGameMessage(gllWarning, 'diagnostics', 'Unable to open troubleshooting guide: ' + CrashGuidePath);
+end;
+{$ENDIF}
+
 procedure PresentGameFailure(Report: TGameExceptionReport);
 var
   Summary: UnicodeString;
@@ -468,6 +528,13 @@ begin
     Summary := Summary + LineEnding + LineEnding + 'Details: ' + GameDiagnosticsPath
   else
     Summary := Summary + LineEnding + LineEnding + 'The diagnostic log could not be written.';
+{$IFDEF DESKTOP_CRASH_GUIDE}
+  try
+    OpenCrashGuide;
+  except
+    LogCurrentGameException('diagnostics', 'Unable to open the troubleshooting guide');
+  end;
+{$ENDIF}
   try
     GameMessageBox(Summary, 'Space Rangers HD — error', $10);
   except
@@ -771,6 +838,16 @@ begin
   InstanceLocked := False;
   ExitCode := 0;
   try
+{$IFDEF DESKTOP_CRASH_GUIDE}
+    // Resolve the guide before the game switches to the original assets directory.
+  {$IFDEF MSWINDOWS}
+    CrashGuidePath := ExtractFilePath(ExpandFileName(Uuchar.ParamStr(0))) + 'TROUBLESHOOTING.txt';
+  {$ELSEIF Defined(DARWIN)}
+    CrashGuidePath := UTF8Decode(ExpandFileName(ExtractFilePath(ParamStr(0)) + '../Resources/TROUBLESHOOTING.txt'));
+  {$ELSE}
+    CrashGuidePath := UTF8Decode(ExtractFilePath(ExpandFileName(ParamStr(0)))) + 'TROUBLESHOOTING.txt';
+  {$ENDIF}
+{$ENDIF}
     // A second instance must not rotate or overwrite the running game's log.
     InstanceLocked := LockGameInstance;
     if not InstanceLocked then

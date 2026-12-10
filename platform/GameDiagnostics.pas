@@ -400,9 +400,9 @@ begin
     if FileExists(OldPath) then
     begin
       if FileExists(NewPath) and not DeleteFile(NewPath) then
-        raise EInOutError.Create('Cannot rotate previous game diagnostics: ' + SysErrorMessage(GetLastOSError));
+        raise EInOutError.Create('Cannot rotate previous game diagnostics'{$IFNDEF WASI} + ': ' + SysErrorMessage(GetLastOSError){$ENDIF});
       if not RenameFile(OldPath, NewPath) then
-        raise EInOutError.Create('Cannot retain previous game diagnostics: ' + SysErrorMessage(GetLastOSError));
+        raise EInOutError.Create('Cannot retain previous game diagnostics'{$IFNDEF WASI} + ': ' + SysErrorMessage(GetLastOSError){$ENDIF});
     end;
   end;
 end;
@@ -410,7 +410,9 @@ end;
 function OpenLog(const Path: UnicodeString; out FailureReason: UnicodeString): Boolean;
 var
   Handle: THandle;
+{$IFNDEF WASI}
   ErrorCode: Integer;
+{$ENDIF}
 begin
   Result := False;
   FailureReason := '';
@@ -418,11 +420,15 @@ begin
   try
     if not ForceDirectories(ExtractFileDir(Path)) then
     begin
+{$IFNDEF WASI}
       ErrorCode := GetLastOSError;
+{$ENDIF}
       if FileExists(ExtractFileDir(Path)) then
         raise EInOutError.Create('Log directory path is an existing file');
+{$IFNDEF WASI}
       if ErrorCode <> 0 then
         raise EOSError.Create('Cannot create log directory: ' + SysErrorMessage(ErrorCode));
+{$ENDIF}
       raise EInOutError.Create('Cannot create log directory');
     end;
     RotateLog(Path);
@@ -430,7 +436,7 @@ begin
     // convert names through the Windows ANSI code page on some RTL versions.
     Handle := FileCreate(Path, fmShareDenyWrite, &600);
     if Handle = THandle(-1) then
-      raise EOSError.Create('Cannot create log file: ' + SysErrorMessage(GetLastOSError));
+      raise EOSError.Create('Cannot create log file'{$IFNDEF WASI} + ': ' + SysErrorMessage(GetLastOSError){$ENDIF});
     LogFile := TGameLogFile.Create(Handle);
     Handle := THandle(-1);
     LogPath := Path;

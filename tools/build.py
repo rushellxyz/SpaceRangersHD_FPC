@@ -93,6 +93,9 @@ def package_macos(config: BuildConfig, changed: bool) -> None:
     if not info_file.is_file() or info_file.read_bytes() != info:
         info_file.write_bytes(info)
         changed = True
+    resources = app / "Contents/Resources"
+    resources.mkdir(exist_ok=True)
+    changed = copy_if_changed(ROOT / "TROUBLESHOOTING.txt", resources / "TROUBLESHOOTING.txt") or changed
     if changed or not (app / "Contents/_CodeSignature/CodeResources").is_file():
         run_step(work, "sign", ["codesign", "--force", "--deep", "--sign", "-", app])
 
@@ -129,6 +132,7 @@ def build_linux(config: BuildConfig, rebuild: bool) -> Path:
         f'-k"-L{libraries}"', "-k-lokgf", "-k--enable-new-dtags", "-k-rpath", "-k$ORIGIN",
         ROOT / "source/Rangers.dpr",
     ], rebuild, libraries / "Rangers", (libraries / "libokgf.so", libgcc))  # fmt: skip
+    copy_if_changed(ROOT / "TROUBLESHOOTING.txt", libraries / "TROUBLESHOOTING.txt")
     return config.artifact
 
 

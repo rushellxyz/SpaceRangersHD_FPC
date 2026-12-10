@@ -99,6 +99,7 @@ def build_windows(config: BuildConfig, rebuild: bool) -> Path:
     verify_binary(config.artifact, config.cpu, readobj)
     for library in config.binary_directory.glob("*.dll"):
         verify_binary(library, config.cpu, readobj)
+    copy_if_changed(ROOT / "TROUBLESHOOTING.txt", config.binary_directory / "TROUBLESHOOTING.txt")
     return config.artifact
 
 

@@ -33,6 +33,7 @@ def windows_runtime_files(binary: Path, readobj: Path) -> list[Path]:
     }
     system = {
         "advapi32.dll",
+        "bcrypt.dll",
         "gdi32.dll",
         "imm32.dll",
         "kernel32.dll",
@@ -47,6 +48,7 @@ def windows_runtime_files(binary: Path, readobj: Path) -> list[Path]:
         "user32.dll",
         "version.dll",
         "winmm.dll",
+        "ws2_32.dll",
     }
     pending = [binary]
     files = {}
@@ -112,7 +114,7 @@ def package(target: str) -> None:
     else:
         binaries = [config.artifact, config.binary_directory / "libokgf.so"]
     files = {binary.name: binary for binary in binaries}
-    files.update({filename: ROOT / filename for filename in ("LICENSE", "NOTICE.md")})
+    files.update({filename: ROOT / filename for filename in ("LICENSE", "NOTICE.md", "TROUBLESHOOTING.txt")})
     files["build.txt"] = info
     for source, filename in (
         ("licenses/spacerangershd-fpc-fixes.txt", "spacerangershd-fpc-fixes.txt"),

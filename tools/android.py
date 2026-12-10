@@ -354,6 +354,7 @@ def package_android(config: BuildConfig, native: Path, ndk: Path) -> Path:
             licenses[f"{name}.txt"] = dependency_source(name) / filename
         licenses["jpeg-IJG.txt"] = dependency_source("jpeg") / "README.ijg"
         with zipfile.ZipFile(unsigned, "a", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.write(config.root / "TROUBLESHOOTING.txt", "assets/TROUBLESHOOTING.txt")
             for item in sorted(dex.glob("*.dex")):
                 archive.write(item, item.name)
             for library in libraries:

@@ -21,6 +21,7 @@ import android.widget.*;
 import java.io.*;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
@@ -43,7 +44,7 @@ import java.util.zip.*;
 /** Game assets and user files are separate and survive signed APK updates. */
 public final class LauncherActivity extends Activity {
     private static final int IMPORT_GAME = 1, EXPORT_SAVES = 2, RESTORE_SAVES = 3, SYNC_SAVES = 4;
-    private TextView title, status, help;
+    private TextView title, status, help, troubleshooting;
     private Button play, importer, exporter, restorer, synchronizer;
     private RadioButton english, russian;
     private Context textContext;
@@ -376,6 +377,10 @@ public final class LauncherActivity extends Activity {
         help = new TextView(this);
         help.setPadding(0, padding, 0, 0);
         layout.addView(help);
+        troubleshooting = new TextView(this);
+        troubleshooting.setPadding(0, padding, 0, 0);
+        troubleshooting.setTextIsSelectable(true);
+        layout.addView(troubleshooting);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(layout);
         scroll.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -406,6 +411,18 @@ public final class LauncherActivity extends Activity {
         exporter.setText(textContext.getString(R.string.launcher_export));
         restorer.setText(textContext.getString(R.string.launcher_restore));
         synchronizer.setText(textContext.getString(R.string.launcher_sync));
+        String guide = useEnglish ? "TROUBLESHOOTING.txt" : "TROUBLESHOOTING.ru.txt";
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                 getAssets().open(guide), StandardCharsets.UTF_8))) {
+            StringBuilder text = new StringBuilder();
+            for (String line; (line = reader.readLine()) != null;)
+                text.append(line).append('\n');
+            troubleshooting.setText(text.toString().trim());
+            troubleshooting.setVisibility(View.VISIBLE);
+        } catch (IOException error) {
+            android.util.Log.w("SpaceRangersHD", "Cannot read troubleshooting guide", error);
+            troubleshooting.setVisibility(View.GONE);
+        }
         refresh();
     }
 

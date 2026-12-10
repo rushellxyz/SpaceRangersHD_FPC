@@ -1,0 +1,21 @@
+Quick troubleshooting guide
+
+1. If the diagnostic log mentions audio, try moving the camera to a different
+   part of the map or turning off sound in the settings. Then try the turn again.
+
+2. If the log points to a specific ship, keep a separate copy of your save.
+   In the game, hold Ctrl+Shift and type SUDO. In the command dialog, enter
+   one of the following, replacing <id> with the ship ID from the log:
+
+   ShipDestroy(IdToShip(<id>));
+   ShipOut(IdToShip(<id>));
+
+   ShipDestroy queues the ship for destruction. ShipOut detaches it from its
+   script. Both change the game state.
+
+3. Try to reproduce the crash in the original engine using the same save and
+   mods. If it only happens in this fork, open an issue and attach the diagnostic
+   log and a save that reproduces it, if available.
+   https://github.com/rushellxyz/SpaceRangersHD_FPC/issues
+
+This guide will grow as more crashes are reported and investigated.
