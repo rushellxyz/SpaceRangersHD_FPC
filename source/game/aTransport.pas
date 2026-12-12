@@ -80,6 +80,9 @@ var
 implementation
 
 uses
+{$IFDEF NATIVE_SHUMERCS}
+  ProtectorateCampaign,
+{$ENDIF}
   GameDiagnostics,
   EC_Struct,
   aPlayer,
@@ -345,12 +348,20 @@ begin
         if RecomputeFearState then
           TryOfferRansomToPursuer;
         ProcessCombatDialogue;
-        AssignWeaponTargetsInStar;
+{$IFDEF NATIVE_SHUMERCS}
+        if FleetTargetsAllowed(Self) then
+{$ENDIF}
+          AssignWeaponTargetsInStar;
         if not InFear then
         begin
           Stage := 7;
-          SelectEnemyShipInStar;
-          EngageEnemyShip;
+{$IFDEF NATIVE_SHUMERCS}
+          if not HandleFleetCombat(Self) then
+{$ENDIF}
+          begin
+            SelectEnemyShipInStar;
+            EngageEnemyShip;
+          end;
         end
         else
         begin

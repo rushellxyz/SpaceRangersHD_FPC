@@ -12,18 +12,29 @@ function CoalitionAwardsBlocked(Ship: TObject): Boolean;
 function CampaignNewsEnabled: Boolean;
 function CoalitionNewsMuted: Boolean;
 function OperativeTitles: Boolean;
+function FleetTargetsAllowed(Ship: TObject): Boolean;
+function HandleFleetCombat(Ship: TObject): Boolean;
 function BlockRCWin(const Name: WideString): Boolean;
 
 implementation
 
 uses
   SysUtils, EC_Expression, GameObjectRegistry, GameScriptLibrary, NativeScriptLibrary,
-  aGalaxy, aGalaxyStruct, aShip, aRanger, aScript, aPlayer, GR_Main, ShuMercsNative;
+  aGalaxy, aGalaxyStruct, aItem, aPlanet, ProtectorateNative, aShip, aRanger, aScript, aPlayer, GR_Main, ShuMercsNative;
+
+type
+  TCampaignParameters = array[0..21] of Integer;
+
+const
+  DefaultParameters: TCampaignParameters = (20, 45, 25, 300, 5, 7, 35, 0, -1, 5, 5, 2, 9, 35, 4, 20, 3, 1, 3, 7, 1, 10);
 
 var
   RCWinDisabled, NewsDisabled, SaveBadge, MuteNews, BlockAwards, OperativeMode: Boolean;
+  FleetEnabled: Boolean;
+  FleetCursor: Integer;
+  FleetSeed: Cardinal;
   NewsHooks, OperativeHooks: Integer;
-  Parameters: array[0..21] of Integer;
+  Parameters: TCampaignParameters;
   ParametersQueried: array[1..2] of Boolean;
 
 function ClearCampaignModes: Integer;
@@ -40,9 +51,12 @@ begin
   ClearCampaignModes;
   RCWinDisabled := False;
   NewsDisabled := False;
+  FleetEnabled := False;
+  FleetCursor := 0;
+  FleetSeed := 0;
   NewsHooks := 0;
   OperativeHooks := 0;
-  FillChar(Parameters, SizeOf(Parameters), 0);
+  Parameters := DefaultParameters;
   FillChar(ParametersQueried, SizeOf(ParametersQueried), 0);
 end;
 
@@ -248,6 +262,168 @@ begin
   Args[0].SetInt(Count);
 end;
 
+function FleetKind(Ship: TShip): WideChar;
+begin
+  Result := #0;
+  if (Ship = nil) or (Ship.TypeId <> stTransport) or (Ship.ScriptShip = nil)
+      or (Length(Ship.TypeNameOverrideKey) < 10) or (Copy(Ship.TypeNameOverrideKey, 1, 9) <> 'ProtFleet') then
+    Exit;
+  case Ship.TypeNameOverrideKey[10] of
+    'E', 'L', 'T': Result := Ship.TypeNameOverrideKey[10];
+  end;
+end;
+
+function FleetTargetsAllowed(Ship: TObject): Boolean;
+begin
+  Result := not FleetEnabled or (FleetKind(TShip(Ship)) <> 'E') or ((TScriptShip(TShip(Ship).ScriptShip).Data[3] and 1) <> 0);
+end;
+
+function HandleFleetCombat(Ship: TObject): Boolean;
+var
+  S, Enemy: TShip;
+  Kind: WideChar;
+begin
+  Result := False;
+  if not FleetEnabled then
+    Exit;
+  S := TShip(Ship);
+  Kind := FleetKind(S);
+  if Kind = #0 then
+    Exit;
+  Result := True;
+  Enemy := S.EnemyShip;
+  if (TScriptShip(S.ScriptShip).Data[3] and 1) <> 0 then
+  begin
+    if Enemy <> nil then
+      S.EngageEnemyShip;
+  end
+  else if (Kind <> 'E') and (Enemy <> nil) and ((Enemy.OrderTarget = S) or (Enemy.EnemyShip = S)) then
+    S.EngageEnemyShip
+  else if S.Order = soFollowShip then
+    S.OrderNone(False);
+end;
+
+procedure FleetInit(Args: array of TVarEC; Code: TCodeEC);
+begin
+  FleetEnabled := True;
+  // Two of the original call sites are handled in TTransport.NextDayLogic.
+  Args[0].SetInt(2);
+end;
+
+procedure FleetAdopt(Args: array of TVarEC; Code: TCodeEC);
+var
+  I, J: Integer;
+  Star: TStar;
+  Ship: TShip;
+  Planet: TPlanet;
+begin
+  Args[0].SetDword(0);
+  if Galaxy = nil then
+    Exit;
+  for I := 0 to Galaxy.Stars.Count - 1 do
+  begin
+    Star := Galaxy.Stars[I];
+    if not TerritoryContains(Star.Id) then
+      Continue;
+    for J := 0 to Star.Ships.Count - 1 do
+    begin
+      Ship := Star.Ships[J];
+      if (Ship = nil) or (Ship = GetPlayer) or (Ship.TypeId <> stTransport) or (Ship.ScriptShip <> nil) then
+        Continue;
+      // Do not convert a visible ship in front of the player.
+      if (GetPlayer <> nil) and not GetPlayer.InHyperspace and (Star = GetPlayer.CurrentStar)
+          and (Ship.CurrentPlanet = nil) and (Ship.DockedTo = nil) and not Ship.InHyperspace and (Ship.CurrentStar <> nil) then
+        Continue;
+      Planet := Ship.HomePlanet;
+      if (Planet = nil) or not (Planet.OwnerId in [oiMaloc..oiGaal]) or (Planet.CurrentStar = nil)
+          or not TerritoryContains(Planet.CurrentStar.Id) then
+        Continue;
+      Args[0].SetDword(PtrUInt(Ship));
+      Exit;
+    end;
+  end;
+end;
+
+function FleetPopulation(Star: TStar): Integer;
+var
+  I: Integer;
+begin
+  Result := 0;
+  for I := 0 to Star.Ships.Count - 1 do
+    if FleetKind(Star.Ships[I]) <> #0 then
+      Inc(Result);
+end;
+
+function FleetRoll: Integer;
+begin
+  // The DLL uses a separate xorshift32 generator, seeded on first use.
+  if FleetSeed = 0 then
+    FleetSeed := Cardinal(GetTickCount64) or 1;
+  FleetSeed := FleetSeed xor (FleetSeed shl 13);
+  FleetSeed := FleetSeed xor (FleetSeed shr 17);
+  FleetSeed := FleetSeed xor (FleetSeed shl 5);
+  Result := FleetSeed mod 100;
+end;
+
+procedure FleetPick(Args: array of TVarEC; Code: TCodeEC);
+var
+  Planet: TPlanet;
+  Star: TStar;
+begin
+  Args[0].SetDword(0);
+  if (Galaxy = nil) or (Galaxy.Planets = nil) then
+    Exit;
+  if Args[1].GetInt <> 0 then
+    FleetCursor := 0;
+  if Args[2].GetInt >= Parameters[12] * TerritoryCount then
+    Exit;
+  while FleetCursor < Galaxy.Planets.Count do
+  begin
+    Planet := Galaxy.Planets[FleetCursor];
+    Inc(FleetCursor);
+    if (Planet = nil) or not (Planet.OwnerId in [oiMaloc..oiGaal]) then
+      Continue;
+    Star := Planet.CurrentStar;
+    if (Star = nil) or not TerritoryContains(Star.Id) or ((Star.Constellation <> nil) and (Star.Constellation.Id = 20))
+        or (FleetPopulation(Star) >= Parameters[10]) or (Planet.HomeTransportCount >= Parameters[11]) then
+      Continue;
+    if FleetRoll < Parameters[9] then
+    begin
+      Args[0].SetDword(PtrUInt(Planet));
+      Exit;
+    end;
+  end;
+end;
+
+procedure FleetShopDaily(Args: array of TVarEC; Code: TCodeEC);
+const
+  ExpiryOrigin = -1000000;
+var
+  I, J, Removed: Integer;
+  Planet: TPlanet;
+  Item: TItem;
+begin
+  Removed := 0;
+  if (Galaxy <> nil) and (Galaxy.Planets <> nil) then
+    for I := 0 to Galaxy.Planets.Count - 1 do
+    begin
+      Planet := Galaxy.Planets[I];
+      if (Planet = nil) or (Planet.EquipmentShop = nil) then
+        Continue;
+      for J := Planet.EquipmentShop.Count - 1 downto 0 do
+      begin
+        Item := Planet.EquipmentShop[J];
+        if (Item <> nil) and (Item.Position.X <= ExpiryOrigin) and (Galaxy.CurrentTurn >= ExpiryOrigin - Item.Position.X) then
+        begin
+          Planet.EquipmentShop.Delete(J);
+          Item.Free;
+          Inc(Removed);
+        end;
+      end;
+    end;
+  Args[0].SetInt(Removed);
+end;
+
 procedure QuestsFail(Args: array of TVarEC; Code: TCodeEC);
 var
   P: TPlayer;
@@ -360,6 +536,10 @@ end;
 
 procedure RegisterCampaignImports(const Path: WideString);
 begin
+  RegisterNativeScriptFunction(Path, 'int,ProtFleetInit', @FleetInit);
+  RegisterNativeScriptFunction(Path, 'dword,ProtFleetPick,int,int', @FleetPick);
+  RegisterNativeScriptFunction(Path, 'dword,ProtFleetAdopt', @FleetAdopt);
+  RegisterNativeScriptFunction(Path, 'int,ProtFleetShopDaily', @FleetShopDaily);
   RegisterNativeScriptFunction(Path, 'int,ProtClanLeave', @ClanLeave);
   RegisterNativeScriptFunction(Path, 'int,ProtInvestOff,int', @InvestOff);
   RegisterNativeScriptFunction(Path, 'int,ProtProgOff', @ProgOff);
@@ -377,5 +557,8 @@ begin
   RegisterNativeScriptFunction(Path, 'dword,ProtOpTitlePick,int,int,int', @OpTitlePick);
   RegisterNativeScriptFunction(Path, 'int,ProtOpRanks', @OpRanks);
 end;
+
+initialization
+  ResetCampaign;
 
 end.

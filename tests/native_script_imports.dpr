@@ -35,7 +35,7 @@ const
   CampaignPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Prot.dll';
   RanksPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Ranks.dll';
   RenovationPath = 'Mods\ShusRangers\ShuMercs\DATA\Script\ShuMercs_Renovation.dll';
-  Imports: array[0..120] of WideString = (
+  Imports: array[0..124] of WideString = (
     'ClearRank', 'CountRanks', 'SetRank', 'RemoveRank', 'RankVersion', 'FactionVersion', 'StarDays', 'DropHas', 'DropTake',
     'InitRanks', 'RankImages', 'LoadReset', 'TypeShow', 'PlanetFloor', 'WarInit', 'WarShow', 'WarBar', 'SetEmblem',
     'RenHQGuard', 'RenCanDock', 'ProtAltAdd', 'ProtAltCond', 'ProtAltOn', 'ProtAltOwn',
@@ -60,6 +60,7 @@ const
     'ProtDom',
     'ProtPwBegin', 'ProtPwAdd', 'ProtPwStar', 'ProtPwClear', 'ProtPwAddTo', 'ProtPwUnits', 'ProtPwRatio', 'ProtFleetShopDaily',
     'ProtPwInfo',
+    'ProtFleetInit', 'ProtFleetAdopt', 'ProtFleetPick', 'ProtVideo',
     'RenKit', 'RenSquad', 'RenEmployer', 'ProtKill', 'ProtMapVersion', 'ProtExeOk', 'ProtArmyPlan'
   );
 
@@ -520,6 +521,72 @@ begin
   end;
 end;
 
+procedure TestFleet(Transport: TShip);
+var
+  Expired, Future, Ordinary: TItem;
+  PreviousStar: TStar;
+begin
+  Galaxy.Planets := TList.Create;
+  Galaxy.Planets.Add(Planet);
+  Planet.EquipmentShop := TObjectList.Create;
+  PreviousStar := Player.CurrentStar;
+  try
+    Expired := TItem.Create;
+    Future := TItem.Create;
+    Ordinary := TItem.Create;
+    Expired.Position.X := -1000000 - Galaxy.CurrentTurn;
+    Future.Position.X := Expired.Position.X - 1;
+    Ordinary.Position.X := -20;
+    Planet.EquipmentShop.Add(Expired);
+    Planet.EquipmentShop.Add(Future);
+    Planet.EquipmentShop.Add(Ordinary);
+    ExpectValue('ProtFleetShopDaily()', 1);
+    Check((Planet.EquipmentShop.Count = 2) and (Planet.EquipmentShop[0] = Future), 'Fleet stock retained until expiry');
+    Inc(Galaxy.CurrentTurn);
+    ExpectValue('ProtFleetShopDaily()', 1);
+    Check((Planet.EquipmentShop.Count = 1) and (Planet.EquipmentShop[0] = Ordinary), 'Ordinary stock retained');
+    Player.CurrentStar := Star;
+    ExpectValue('ProtFleetAdopt() == 0', 1);
+    Transport.CurrentPlanet := Planet;
+    ExpectValue('ProtFleetAdopt() == Transport', 1);
+    Transport.CurrentPlanet := nil;
+    Player.CurrentStar := nil;
+    ExpectValue('ProtFleetAdopt() == Transport', 1);
+    Transport.ScriptShip := Ship.ScriptShip;
+    Transport.TypeNameOverrideKey := 'ProtFleetE';
+    Check(FleetTargetsAllowed(Transport), 'Normal transport behavior before fleet initialization');
+    ExpectValue('ProtFleetInit()', 2);
+    ExpectValue('ProtFleetAdopt() == 0', 1);
+    ExpectValue('ProtOpParam(9,100)', 1);
+    ExpectValue('ProtOpParam(10,1)', 1);
+    ExpectValue('ProtOpParam(11,2)', 1);
+    ExpectValue('ProtOpParam(12,3)', 1);
+    ExpectValue('ProtFleetPick(1,0) == 0', 1);
+    ExpectValue('ProtOpParam(10,2)', 1);
+    ExpectValue('ProtFleetPick(1,3) == 0', 1);
+    ExpectValue('ProtFleetPick(1,0) == Planet', 1);
+    ExpectValue('ProtFleetPick(0,0) == 0', 1);
+    ExpectValue('ProtOpParam(9,0)', 1);
+    ExpectValue('ProtFleetPick(1,0) == 0', 1);
+    Transport.Order := soFollowShip;
+    Transport.OrderTarget := Player;
+    Check(not FleetTargetsAllowed(Transport) and HandleFleetCombat(Transport), 'Unassigned explorer avoids combat');
+    Check(Transport.Order = soNone, 'Explorer abandons pursuit');
+    TScriptShip(Ship.ScriptShip).Data[3] := 1;
+    Check(FleetTargetsAllowed(Transport), 'Attack order enables explorer combat');
+    TScriptShip(Ship.ScriptShip).Data[3] := 0;
+    Transport.TypeNameOverrideKey := 'AnotherMod';
+    Check(FleetTargetsAllowed(Transport) and not HandleFleetCombat(Transport), 'Unrelated transport still uses ordinary AI');
+  finally
+    Transport.ScriptShip := nil;
+    Transport.TypeNameOverrideKey := '';
+    Transport.CurrentPlanet := nil;
+    Player.CurrentStar := PreviousStar;
+    FreeAndNil(Planet.EquipmentShop);
+    FreeAndNil(Galaxy.Planets);
+  end;
+end;
+
 procedure TestCivilian;
 var
   Transport: TShip;
@@ -549,6 +616,7 @@ begin
     Star.Ships.Add(Transport);
     Scope.Add('Transport', vkDword).SetDword(PtrUInt(Transport));
     ExpectValue('ProtTerrSet("51")', 1);
+    TestFleet(Transport);
     Transport.ScriptShip := Ship.ScriptShip;
     ExpectValue('ProtCivStray(0) == 0', 1);
     Transport.ScriptShip := nil;
@@ -1061,6 +1129,10 @@ begin
         + 'ProtPwRatio = ImportedFunction("ShuMercsHQProt", "ProtPwRatio");'
         + 'ProtFleetShopDaily = ImportedFunction("ShuMercsHQProt", "ProtFleetShopDaily");'
         + 'ProtPwInfo = ImportedFunction("ShuMercsHQProt", "ProtPwInfo");'
+        + 'ProtFleetInit = ImportedFunction("ShuMercsHQProt", "ProtFleetInit");'
+        + 'ProtFleetAdopt = ImportedFunction("ShuMercsHQProt", "ProtFleetAdopt");'
+        + 'ProtFleetPick = ImportedFunction("ShuMercsHQProt", "ProtFleetPick");'
+        + 'ProtVideo = ImportedFunction("ShuMercsHQProt", "ProtVideo");'
         + 'ProtArmyPlan = ImportedFunction("ShuMercsHQProt", "ProtArmyPlan");'
         + 'PlanetFloor = ImportedFunction("ShuMercsRenDll", "RenPlanetFloor");',
         Scope);
@@ -1247,7 +1319,7 @@ begin
     Check(ProtectorateBlocksCall('BABB37FE-1007-4A51-A103-DB9EBEAA4C10') and not ProtectorateBlocksCall('Other'), 'Victory messages');
     Check(ProtectorateEconomicNews and ProtectorateScore, 'News and score switches');
     ExpectImportError('Value = ImportedFunction("ShuMercsHQProt", "InvalidCampaignSignature");', 'signature argument count mismatch');
-    ExpectImportError('Value = ProtFleetShopDaily();', 'Unimplemented campaign export: ShuMercsHQProt,ProtFleetShopDaily');
+    ExpectImportError('Value = ProtVideo(1);', 'Unimplemented campaign export: ShuMercsHQProt,ProtVideo');
     ExpectImportError('Value = ImportedFunction("ShuMercsHQRanks", "UnknownFunction");', 'UnknownFunction');
     TestFaction;
     ResetShuMercsNative;

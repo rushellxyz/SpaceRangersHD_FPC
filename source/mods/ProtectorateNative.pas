@@ -11,6 +11,7 @@ procedure MarkProtectorateLoot(Source: TObject; Id: Cardinal; var Origin, Destin
 function ProtectorateContainer(Id: Cardinal; const Position: TPointF; Weight: Integer): WideString;
 
 function ProtectorateScienceWindow(Station: TObject): Boolean;
+function TerritoryCount: Integer;
 function TerritoryContains(Id: Cardinal): Boolean;
 function ProtectorateMapColor(Star: TObject): WideString;
 function ProtectorateTypeKey(Id: Cardinal): WideString;
@@ -703,6 +704,11 @@ begin
   end;
 end;
 
+function TerritoryCount: Integer;
+begin
+  Result := Territory.Count;
+end;
+
 function TerritoryContains(Id: Cardinal): Boolean;
 begin
   Result := Territory.IndexOf(IntToStr(Id)) >= 0;
@@ -1245,11 +1251,7 @@ begin
   RegisterNativeScriptFunction(LibraryPath, 'int,ProtWbAtk,int', @WbAtk);
   RegisterNativeScriptFunction(LibraryPath, 'int,ProtFire,int', @Fire);
   RegisterCampaignImports(LibraryPath);
-  Defer(LibraryPath, 'int,ProtFleetInit');
-  Defer(LibraryPath, 'dword,ProtFleetPick,int,int');
-  Defer(LibraryPath, 'dword,ProtFleetAdopt');
   Defer(LibraryPath, 'int,ProtRenKit,str,str,str');
-  Defer(LibraryPath, 'int,ProtFleetShopDaily');
   Defer(LibraryPath, 'int,ProtVideo,int');
   Defer(LibraryPath, 'int,ProtTerronLock,int');
   RegisterNativeScriptFunction(LibraryPath, 'int,ProtSpaceWin', @SpaceWin);

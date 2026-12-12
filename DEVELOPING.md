@@ -344,8 +344,8 @@ save emblem is active. State is rebuilt by mod callbacks on load.
 These are partial implementations. The counts from news and title
 initialization reflect the covered FPC sites. Other news, rewards and
 operative AI sites in the EXE have not been matched. `ProtOpParam`
-tracks the two probes and stores the 22 values, but their downstream
-uses in the AI are outstanding. The tests exercise agent selection and
+tracks the two probes and stores the 22 values. Fleet recruitment uses
+indices 9 through 12. Other AI uses are outstanding. The tests exercise agent selection and
 replacement, reward filters, the emblem toggle and the probes.
 
 `ProtOwnBadge` supports the HQ battleship module ID in addition to
@@ -443,6 +443,24 @@ visiting transports threatening the faction or attempting to land.
 `ProtCivClear` clears an order and `ProtCivKick` orders departure. The
 script handles grounded ships separately. Tests use FPC movement paths,
 a protected ship, a marked planet, home reassignment and a jump order.
+
+### Civilian fleet
+
+`ProtFleetAdopt` selects a local transport outside the player's view.
+`ProtFleetPick` uses the planet cursor, fleet and home limits, sector
+exclusion and an independent xorshift32 generator. Its time seed can
+differ between platforms. `ProtFleetShopDaily` removes expired stock
+marked in the position field. `ProtFleetInit` reports two integrated
+call sites in `TTransport.NextDayLogic`. Unassigned explorers avoid
+combat. Liners and transports defend against pursuers. Script orders
+take precedence. Tests cover eligibility, visibility, quotas, marked
+orders, expiry, and other mods' transports.
+
+The fleet port remains partial. The DLL also controls progression,
+market supply, exploration, service at planets and custom routes.
+Creating and marking the special shop inventory, the other EXE hooks
+and long-term economic parity remain unverified. No campaign test so
+far establishes that every optional fleet setting works.
 
 ### Offensive groups
 
