@@ -35,7 +35,7 @@ const
   CampaignPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Prot.dll';
   RanksPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Ranks.dll';
   RenovationPath = 'Mods\ShusRangers\ShuMercs\DATA\Script\ShuMercs_Renovation.dll';
-  Imports: array[0..110] of WideString = (
+  Imports: array[0..111] of WideString = (
     'ClearRank', 'CountRanks', 'SetRank', 'RemoveRank', 'RankVersion', 'FactionVersion', 'StarDays', 'DropHas', 'DropTake',
     'InitRanks', 'RankImages', 'LoadReset', 'TypeShow', 'PlanetFloor', 'WarInit', 'WarShow', 'WarBar', 'SetEmblem',
     'RenHQGuard', 'RenCanDock', 'ProtAltAdd', 'ProtAltCond', 'ProtAltOn', 'ProtAltOwn',
@@ -57,6 +57,7 @@ const
     'RenBuyDrop',
     'ProtShipStrength', 'ProtStarStrength',
     'ProtSpaceWin',
+    'ProtDom',
     'RenKit', 'RenSquad', 'RenEmployer', 'ProtKill', 'ProtMapVersion', 'ProtExeOk', 'ProtArmyPlan'
   );
 
@@ -122,6 +123,26 @@ begin
     Star.Ships.Add(Ship);
     Scope.Add('Target', vkDword).SetDword(PtrUInt(Target));
     Scope.Add('Handle', vkInt);
+    Scope.Add('RegisteredHome', vkDword);
+    ExpectValue('ProtDom(1,Ship,Target)', -1);
+    Ship.TypeId := rstDominion;
+    ExpectValue('ProtDom(1,Ship,Target)', 0);
+    Star.Dominion := Ship;
+    ExpectValue('ProtDom(0,Star,0)', 1);
+    ExpectValue('ProtDom(1,Ship,Star)', 1);
+    ExpectValue('ProtDom(1,Ship,Target)', 2);
+    ExpectValue('ProtTerrSet("1")', 1);
+    Target.Dominion := Player;
+    ExpectValue('ProtDom(1,Ship,Target)', 3);
+    Target.Dominion := nil;
+    ExpectValue('ProtDom(1,Ship,Target)', 4);
+    ExpectValue('ProtDom(0,Star,0)', 0);
+    ExecuteScriptText('RegisteredHome = ProtDom(2,Ship,0);', Scope);
+    Check(Scope.GetVarNE('RegisteredHome').GetDword = PtrUInt(Target), 'Full-width Dominion home returned through int');
+    Check(Ship.CurrentStar = Star, 'Station teleport remains a separate script action');
+    Target.Dominion := nil;
+    Ship.TypeId := stWarrior;
+    ExpectValue('ProtTerrSet("")', 0);
     ExpectValue('ProtOffInit() & 7', 7);
     ExpectValue('ProtOffNew(Star,Star)', 0);
     ExecuteScriptText('Handle = ProtOffNew(Target,Star);', Scope);
@@ -972,6 +993,7 @@ begin
         + 'ProtShipStrength = ImportedFunction("ShuMercsHQProt", "ProtShipStrength");'
         + 'ProtStarStrength = ImportedFunction("ShuMercsHQProt", "ProtStarStrength");'
         + 'ProtSpaceWin = ImportedFunction("ShuMercsHQProt", "ProtSpaceWin");'
+        + 'ProtDom = ImportedFunction("ShuMercsHQProt", "ProtDom");'
         + 'ProtArmyPlan = ImportedFunction("ShuMercsHQProt", "ProtArmyPlan");'
         + 'PlanetFloor = ImportedFunction("ShuMercsRenDll", "RenPlanetFloor");',
         Scope);

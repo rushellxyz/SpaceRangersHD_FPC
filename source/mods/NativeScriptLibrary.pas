@@ -260,7 +260,17 @@ begin
     end;
     av[0].ResetKind(vkEmpty);
     case ReturnKind of
-      lvInt: av[0].SetInt(Args[0].GetInt);
+      lvInt:
+        // Some Win32 imports (ProtDom) return either status codes or
+        // object references through an int. Use the interpreter's normal
+        // dword-to-int assignment to preserve the high bits of a handle.
+        if Args[0].RealVType = vkDword then
+        begin
+          av[0].ResetKind(vkInt);
+          av[0].SetDword(Args[0].GetDword);
+        end
+        else
+          av[0].SetInt(Args[0].GetInt);
       lvDword: av[0].SetDword(Args[0].GetDword);
       lvFloat:
       begin

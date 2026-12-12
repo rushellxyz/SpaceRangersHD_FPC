@@ -257,6 +257,57 @@ begin
     raise EScriptImportError.Create(UnicodeString('Invalid object handle (expected TShip)'));
 end;
 
+// TStar.Dominion is the station's registered home. Its physical location
+// can differ during a relocation. The script issues the teleport separately.
+procedure DominionHome(Args: array of TVarEC; Code: TCodeEC);
+var
+  Action, I: Integer;
+  Home, Target: TStar;
+  Station: TShip;
+begin
+  Action := Args[1].GetInt;
+  if Action = 0 then
+  begin
+    Target := CheckedStar(Args[2].GetDword);
+    Args[0].SetInt(Ord((Target <> nil) and (Target.Dominion <> nil)));
+    Exit;
+  end;
+  Station := CheckedShip(Args[2].GetDword);
+  Home := nil;
+  if (Station <> nil) and (Station.TypeId = rstDominion) and (Galaxy <> nil) then
+    for I := 0 to Galaxy.Stars.Count - 1 do
+      if TStar(Galaxy.Stars[I]).Dominion = Station then
+      begin
+        Home := Galaxy.Stars[I];
+        Break;
+      end;
+  if Action = 2 then
+  begin
+    Args[0].SetDword(PtrUInt(Home));
+    Exit;
+  end;
+  Args[0].SetInt(-1);
+  if (Action <> 1) or (Station = nil) or (Station.TypeId <> rstDominion) then
+    Exit;
+  Target := CheckedStar(Args[3].GetDword);
+  if Target = nil then
+    Exit;
+  if Home = nil then
+    Args[0].SetInt(0)
+  else if Home = Target then
+    Args[0].SetInt(1)
+  else if not TerritoryContains(Home.Id) then
+    Args[0].SetInt(2)
+  else if Target.Dominion <> nil then
+    Args[0].SetInt(3)
+  else
+  begin
+    Home.Dominion := nil;
+    Target.Dominion := Station;
+    Args[0].SetInt(4);
+  end;
+end;
+
 function RelativeStrength(Ship: TShip): Integer;
 var
   Value: Double;
@@ -527,6 +578,7 @@ end;
 
 procedure RegisterArmyImports(const Path: WideString);
 begin
+  RegisterNativeScriptFunction(Path, 'int,ProtDom,int,dword,dword', @DominionHome);
   RegisterNativeScriptFunction(Path, 'int,ProtShipStrength,dword', @ShipStrength);
   RegisterNativeScriptFunction(Path, 'int,ProtStarStrength,dword,int', @StarStrength);
   RegisterNativeScriptFunction(Path, 'dword,ProtCivAway,dword', @CivAway);

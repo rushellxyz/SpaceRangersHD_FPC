@@ -408,6 +408,14 @@ exact station key `ProtScience`. The station filter is tested. The
 timing of the first call relative to opening the screen and the image
 on a device still need verification.
 
+`ProtDom` queries and transfers a Dominion station's registered home
+in `TStar.Dominion`. The script handles physical movement. The original
+declaration returns an int even when action 2 returns a star pointer.
+For callbacks supplying a dword in an int result, the dispatcher now
+uses normal script assignment to retain native object handles. Tests
+cover status codes, occupancy and assignment to a dword variable.
+The save format already resolves Dominion by ship ID.
+
 ### Civilian evacuation
 
 `ProtCivStray` finds unscripted transports whose inhabited home is in
