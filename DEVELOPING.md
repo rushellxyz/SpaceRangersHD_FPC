@@ -270,6 +270,23 @@ in-memory entry. The save and high-score formats are unchanged.
 `ProtKill` supports clearing the battle cache and querying counts by
 side (actions 0 and 2–4). Other actions raise an explicit error.
 
+### Offensive groups
+
+`ProtectorateOffensive.pas` maps `ProtOffNew`, `ProtOffAdd`, `ProtOffStart`,
+`ProtOffShips` and `ProtOffCount` to `TGroup`. The script gets a temporary
+integer token, never a truncated pointer. After starting, the existing
+saved seed tag `$50524F54`, ship IDs and four route orders identify each
+offensive. A negative wait requests a direct attack. A negative target ID
+cancels groups heading there. The three low `ProtOffInit` bits correspond
+to suppressing the Coalition announcement and keeping both group quotas
+independent. Other DLL hooks, including the control-transfer intercept,
+remain unreported. These rules activate after the script calls the import.
+
+Tests exercise war/peace refresh, guest diplomacy, changes of star owner,
+presence and counts, and an attack saved and loaded through
+`TGroup.Save/Load/ResolveLoadedReferences`. This verifies the route,
+membership and cancellation independently of campaign progression.
+
 The scripts test `ProtReady()` using the size of `PlayerHQMainArray`
 (at least 12 sections) and `ProtPWState <> 2`. When this becomes true,
 `ProtDaily` can enter `ProtFactionSync`. This needs the Ranks and `ProtX28` hooks described above. In particular, a
@@ -301,7 +318,7 @@ On Linux the 128-mod profile reached turn 304, reloaded the same seed
 and reached the star map and turn 306. The existing Voyager HQ save
 opened in the hangar at turn 9770. Taking off from that save exposed
 a call to `ProtDaily → ProtFactionSync → ProtFactionInit`. With faction
-support enabled the next call reached `ProtOffInit`.
+support and offensive orders the next call reached `ProtNewsInit`.
 The unmodded jump and resave passed in both configurations. Android
 ARM64 was cross-compiled and packaged. Device testing is outstanding.
 

@@ -805,6 +805,7 @@ uses
 {$IFDEF NATIVE_SHUMERCS}
   ShuMercsNative,
   ProtectorateFaction,
+  ProtectorateOffensive,
 {$ENDIF}
 {$IFDEF MSWINDOWS}
   Windows,
@@ -2719,6 +2720,7 @@ end;
 
 procedure TGalaxy.NextDay;
 var
+  GroupQuotaUsed: Integer;
   I, J: Integer;
   Ratio: Single;
   Star: TStar;
@@ -2751,13 +2753,18 @@ begin
       // Preserve the original daily advancement of the shared random stream.
       Random(50);
       Stage := 13;
+{$IFDEF NATIVE_SHUMERCS}
+      GroupQuotaUsed := CoalitionGroupCount;
+{$ELSE}
+      GroupQuotaUsed := LiberationGroups.Count;
+{$ENDIF}
       if ((((CurrentTurn + Integer(GenerationSeed)) mod GetTurnsBetweenLiberationGroups) = 0) and (CurrentTurn >= GalaxyWarmupTurns))
           or (WarDeltaWin[sfCoalition] < -5)
-          or ((CountFactionStars(sfCoalition) < 5) and (LiberationGroups.Count = 0))
+          or ((CountFactionStars(sfCoalition) < 5) and (GroupQuotaUsed = 0))
           or (CountFactionStars(sfCoalition) = 1) then
       begin
         Stage := 14;
-        if LiberationGroups.Count < 2 then
+        if GroupQuotaUsed < 2 then
           TryCreateLiberationGroup;
       end;
       Stage := 15;
@@ -10766,7 +10773,7 @@ begin
   for I := LiberationGroups.Count - 1 downto 0 do
   begin
     Group := LiberationGroups[I];
-    if (Group.Route[3].Target as TStar) = Star then
+    if (Length(Group.Route) >= 4) and ((Group.Route[3].Target as TStar) = Star) then
     begin
       Result := True;
       Exit;

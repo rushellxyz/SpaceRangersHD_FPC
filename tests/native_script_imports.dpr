@@ -5,6 +5,9 @@ uses
   Classes,
   SysUtils,
   EC_BlockPar,
+  EC_Buf,
+  aGroup,
+  ProtectorateOffensive,
   EC_Data,
   EC_Expression,
   GameObjectRegistry,
@@ -27,13 +30,14 @@ const
   CampaignPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Prot.dll';
   RanksPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Ranks.dll';
   RenovationPath = 'Mods\ShusRangers\ShuMercs\DATA\Script\ShuMercs_Renovation.dll';
-  Imports: array[0..49] of WideString = (
+  Imports: array[0..55] of WideString = (
     'ClearRank', 'CountRanks', 'SetRank', 'RemoveRank', 'RankVersion', 'FactionVersion', 'StarDays', 'DropHas', 'DropTake',
     'InitRanks', 'RankImages', 'LoadReset', 'TypeShow', 'PlanetFloor', 'WarInit', 'WarShow', 'WarBar', 'SetEmblem',
     'RenHQGuard', 'RenCanDock', 'ProtAltAdd', 'ProtAltCond', 'ProtAltOn', 'ProtAltOwn',
     'ProtSeriesSet', 'ProtEconNews', 'ProtCallBlock', 'ProtScoreMark', 'ProtSelfFollow', 'ProtTerrSet',
     'ProtTerrMode', 'ProtTerrHasDll', 'ProtBountyLine', 'ProtMercKill', 'ProtRelInit', 'ProtRelSet',
     'ProtStarPresence', 'ProtStarCount', 'ProtFactionInit', 'ProtFactionRefresh', 'ProtFactionWar', 'ProtGuestSet', 'ProtKCSet',
+    'ProtOffInit', 'ProtOffNew', 'ProtOffAdd', 'ProtOffStart', 'ProtOffShips', 'ProtOffCount',
     'RenKit', 'RenSquad', 'RenEmployer', 'ProtKill', 'ProtMapVersion', 'ProtExeOk', 'ProtArmyPlan'
   );
 
@@ -76,6 +80,68 @@ begin
     end;
   end;
   raise Exception.Create('Expected EScriptImportError for ' + UTF8Encode(Script));
+end;
+
+procedure TestOffensive;
+var
+  Target: TStar;
+  Group: TGroup;
+  Buffer: TBufEC;
+begin
+  Galaxy.LiberationGroups := TList.Create;
+  Target := TStar.Create;
+  Buffer := TBufEC.Create;
+  Galaxy.Stars.Add(Target);
+  try
+    Target.Id := 2;
+    Star.Id := 1;
+    Ship.Id := 12;
+    Ship.TypeId := stWarrior;
+    Ship.CurrentStar := Star;
+    Galaxy.CurrentTurn := 500;
+    Star.Planets.Add(Planet);
+    Star.Ships.Add(Ship);
+    Scope.Add('Target', vkDword).SetDword(PtrUInt(Target));
+    Scope.Add('Handle', vkInt);
+    ExpectValue('ProtOffInit() & 7', 7);
+    ExpectValue('ProtOffNew(Star,Star)', 0);
+    ExecuteScriptText('Handle = ProtOffNew(Target,Star);', Scope);
+    ExpectValue('ProtOffCount()', 1);
+    Check(CoalitionGroupCount = 0, 'Offensive does not consume a Coalition group slot');
+    ExpectValue('ProtOffAdd(Handle,Ship)', 1);
+    ExpectValue('ProtOffAdd(Handle,Ship)', 0);
+    ExpectValue('ProtOffStart(Handle,7)', 1);
+    ExpectValue('ProtOffStart(Handle,7)', 0);
+    ExpectValue('ProtOffShips(2)', 1);
+    Group := TGroup(Ship.LiberationGroup);
+    Check((Group.Route[2].WaitUntilTurn = 507) and (Group.Route[3].Target = Target), 'Offensive route');
+    Group.Save(Buffer);
+    Group.Disband;
+    Check(Ship.LiberationGroup = nil, 'Disband clears membership');
+    Buffer.SetPosition(0);
+    Group := TGroup.Create;
+    Galaxy.LiberationGroups.Add(Group);
+    Group.Load(Buffer, Galaxy);
+    Group.ResolveLoadedReferences(Galaxy);
+    Check((Group.Route[2].WaitUntilTurn = 507) and (Group.Route[3].Target = Target), 'Reloaded offensive route');
+    Check(Ship.LiberationGroup = Group, 'Reloaded membership');
+    ExpectValue('ProtOffShips(2)', 1);
+    ExpectValue('ProtOffShips(-2)', 1);
+    ExpectValue('ProtOffShips(2)', -1);
+    ExecuteScriptText('Handle = ProtOffNew(Target,Star);', Scope);
+    ExpectValue('ProtOffAdd(Handle,Ship)', 1);
+    ExpectValue('ProtOffStart(Handle,-1)', 1);
+    Group := TGroup(Ship.LiberationGroup);
+    Check((Group.Route[0].Target = Target) and (Group.Route[2].Kind = soJump), 'Direct attack');
+    Group.Disband;
+  finally
+    Buffer.Free;
+    Star.Ships.Clear;
+    Star.Planets.Clear;
+    Galaxy.Stars.Remove(Target);
+    Target.Free;
+    Galaxy.LiberationGroups.Free;
+  end;
 end;
 
 procedure TestFaction;
@@ -136,6 +202,8 @@ begin
     ExpectValue('ProtKCSet(0)', 0);
     ExpectValue('ProtFactionWar()', 0);
     ExpectImportError('Value = ProtStarCount(Item);', 'Invalid object handle');
+    Star.Ships.Clear;
+    TestOffensive;
   finally
     Star.Ships.Clear;
     Ship.ScriptShip := nil;
@@ -251,6 +319,12 @@ begin
         + 'ProtFactionWar = ImportedFunction("ShuMercsHQRanks", "ProtFactionWar");'
         + 'ProtGuestSet = ImportedFunction("ShuMercsHQRanks", "ProtGuestSet");'
         + 'ProtKCSet = ImportedFunction("ShuMercsHQRanks", "ProtKCSet");'
+        + 'ProtOffInit = ImportedFunction("ShuMercsHQProt", "ProtOffInit");'
+        + 'ProtOffNew = ImportedFunction("ShuMercsHQProt", "ProtOffNew");'
+        + 'ProtOffAdd = ImportedFunction("ShuMercsHQProt", "ProtOffAdd");'
+        + 'ProtOffStart = ImportedFunction("ShuMercsHQProt", "ProtOffStart");'
+        + 'ProtOffShips = ImportedFunction("ShuMercsHQProt", "ProtOffShips");'
+        + 'ProtOffCount = ImportedFunction("ShuMercsHQProt", "ProtOffCount");'
         + 'ProtArmyPlan = ImportedFunction("ShuMercsHQProt", "ProtArmyPlan");'
         + 'PlanetFloor = ImportedFunction("ShuMercsRenDll", "RenPlanetFloor");',
         Scope);

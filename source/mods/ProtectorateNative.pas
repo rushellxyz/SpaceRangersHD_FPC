@@ -21,7 +21,7 @@ function ProtectorateTextKey(const Key: WideString): WideString;
 implementation
 
 uses
-  Classes, SysUtils, Math, ProtectorateFaction,
+  Classes, SysUtils, Math, ProtectorateFaction, ProtectorateOffensive,
   EC_Expression, EC_Str,
   GameScriptLibrary, NativeScriptLibrary, GameObjectRegistry,
   GR_Main, aGalaxy, aNormalShip, aGalaxyStruct, aShip, aPlayer, aScript, aScriptFun;
@@ -60,6 +60,7 @@ begin
   EnterCriticalSection(StateLock);
   try
     ResetFaction;
+    ResetOffensives;
     BountyDead := '';
     BountyAlive := '';
     AlivePercent := 150;
@@ -660,11 +661,6 @@ begin
   Defer(LibraryPath, 'int,ProtMapInit');
   Defer(LibraryPath, 'int,ProtNewsInit');
   Defer(LibraryPath, 'int,ProtNewsMute,int');
-  Defer(LibraryPath, 'int,ProtOffAdd,int,dword');
-  Defer(LibraryPath, 'int,ProtOffInit');
-  Defer(LibraryPath, 'int,ProtOffNew,dword,dword');
-  Defer(LibraryPath, 'int,ProtOffShips,int');
-  Defer(LibraryPath, 'int,ProtOffStart,int,int');
   Defer(LibraryPath, 'int,ProtQuestsFail');
   Defer(LibraryPath, 'int,ProtRCWinBlock,int');
   Defer(LibraryPath, 'int,ProtTruceSweep,int');
@@ -684,6 +680,7 @@ begin
   Defer(LibraryPath, 'int,ProtTerrName,str');
   Defer(LibraryPath, 'int,ProtTypeClear');
   RegisterFactionImports(RanksPath, LibraryPath);
+  RegisterOffensiveImports(LibraryPath);
   Defer(LibraryPath, 'int,ProtTypeInit');
   Defer(LibraryPath, 'int,ProtTypeSet,int,int');
   Defer(LibraryPath, 'int,ProtOpInit');

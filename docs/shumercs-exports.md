@@ -20,14 +20,15 @@ These are the named PE exports in the builds identified in [DEVELOPING.md](../DE
 
 ## ShuMercsHQ_Prot.dll
 
-### Pascal callback (22)
+### Pascal callback (28)
 
 `ProtAltAdd` `ProtAltCond` `ProtAltOn` `ProtAltOwn` `ProtBountyLine` `ProtCallBlock`
 `ProtClanPeace` `ProtEconNews` `ProtExeOk` `ProtHQCatch` `ProtKill` `ProtMapVersion`
-`ProtMercKill` `ProtRelInit` `ProtRelSet` `ProtScoreMark` `ProtSelfFollow`
+`ProtMercKill` `ProtOffAdd` `ProtOffCount` `ProtOffInit` `ProtOffNew` `ProtOffShips`
+`ProtOffStart` `ProtRelInit` `ProtRelSet` `ProtScoreMark` `ProtSelfFollow`
 `ProtSeriesSet` `ProtTerrHasDll` `ProtTerrMode` `ProtTerrSet` `ProtX28`
 
-### Deferred (77)
+### Deferred (72)
 
 `ProtArmyFree` `ProtArmyLand` `ProtArmyPlan` `ProtArmyPlanAdj` `ProtArmyPlanDest`
 `ProtArmyPlanNeed` `ProtArmyPlanPlanet` `ProtArmyPlanStar` `ProtArmyStray`
@@ -36,19 +37,18 @@ These are the named PE exports in the builds identified in [DEVELOPING.md](../DE
 `ProtFleetAdopt` `ProtFleetInit` `ProtFleetPick` `ProtFleetShopDaily` `ProtFrontDist`
 `ProtGhostFix` `ProtGroupInfo` `ProtHullInit` `ProtHullKind` `ProtInvestOff`
 `ProtKellerMortal` `ProtMapInit` `ProtMercPick` `ProtNewsInit` `ProtNewsMute`
-`ProtNstMode` `ProtOffAdd` `ProtOffInit` `ProtOffNew` `ProtOffShips` `ProtOffStart`
-`ProtOpEminent` `ProtOpInit` `ProtOpMode` `ProtOpParam` `ProtOpRanks` `ProtOpTitlePick`
-`ProtOwnBadge` `ProtProgOff` `ProtPwAdd` `ProtPwAddTo` `ProtPwBegin` `ProtPwChance`
-`ProtPwClear` `ProtPwRatio` `ProtPwStar` `ProtPwUnits` `ProtQuestsFail` `ProtRCWinBlock`
-`ProtRenKit` `ProtSaveEmblem` `ProtShipStrength` `ProtShotArm` `ProtShotInit`
-`ProtSpaceWin` `ProtStRelFix` `ProtStarHolders` `ProtStarStrength` `ProtTerrName`
-`ProtTerronLock` `ProtTruceSweep` `ProtTypeClear` `ProtTypeInit` `ProtTypeSet`
-`ProtVideo` `ProtWbAtk`
+`ProtNstMode` `ProtOpEminent` `ProtOpInit` `ProtOpMode` `ProtOpParam` `ProtOpRanks`
+`ProtOpTitlePick` `ProtOwnBadge` `ProtProgOff` `ProtPwAdd` `ProtPwAddTo` `ProtPwBegin`
+`ProtPwChance` `ProtPwClear` `ProtPwRatio` `ProtPwStar` `ProtPwUnits` `ProtQuestsFail`
+`ProtRCWinBlock` `ProtRenKit` `ProtSaveEmblem` `ProtShipStrength` `ProtShotArm`
+`ProtShotInit` `ProtSpaceWin` `ProtStRelFix` `ProtStarHolders` `ProtStarStrength`
+`ProtTerrName` `ProtTerronLock` `ProtTruceSweep` `ProtTypeClear` `ProtTypeInit`
+`ProtTypeSet` `ProtVideo` `ProtWbAtk`
 
-### Unregistered (10)
+### Unregistered (9)
 
 `ProtArmyPlanInfo` `ProtCalcStrengthOk` `ProtFlagRehomed` `ProtKillTally` `ProtNewsSet`
-`ProtOffCount` `ProtProf` `ProtPwInfo` `ProtSlgScan` `ProtVideoFrame`
+`ProtProf` `ProtPwInfo` `ProtSlgScan` `ProtVideoFrame`
 
 ### Unregistered diagnostic (75)
 

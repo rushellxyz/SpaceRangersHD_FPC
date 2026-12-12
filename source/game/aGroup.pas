@@ -54,6 +54,9 @@ type
 implementation
 
 uses
+{$IFDEF NATIVE_SHUMERCS}
+  ProtectorateOffensive,
+{$ENDIF}
   aConst,
   SysUtils,
   Math,
@@ -81,6 +84,9 @@ end;
 
 destructor TGroup.Destroy;
 begin
+{$IFDEF NATIVE_SHUMERCS}
+  ForgetOffensive(Self);
+{$ENDIF}
   if Ships <> nil then
   begin
     Ships.Free;
@@ -304,6 +310,10 @@ begin
     WaitMode := GroupWaitArrival;
     WaitUntilTurn := 0;
   end;
+{$IFDEF NATIVE_SHUMERCS}
+  if IsProtectorateGroup(Self) then
+    Exit;
+{$ENDIF}
   if TargetStar.Status.CustomFaction <> '' then
     Text :=
         PickLocalizedTextVariant(
