@@ -559,6 +559,9 @@ end;
 
 procedure TNormalShip.ProcessShipKill(Victim: TShip);
 var
+{$IFDEF NATIVE_SHUMERCS}
+  Specimen: TItem;
+{$ENDIF}
   I, SharedExperience, ExperienceDelta, ActivityAmount: Integer;
   Experience, RankReward, PirateReward: Integer;
   SourceKind: TExperienceSource;
@@ -662,6 +665,9 @@ begin
   PirateReward := 0;
   Inc(TotalShipKillCount);
 {$IFDEF NATIVE_SHUMERCS}
+  Specimen := TItem(TakeRenovationDrop(Self, Victim));
+  if Specimen <> nil then
+    Victim.DropItemIntoStar(Specimen);
   ProtectorateRecordKill(Self, Victim);
 {$ENDIF}
   if CurrentStanding = ssCustom then

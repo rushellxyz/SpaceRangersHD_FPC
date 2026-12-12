@@ -35,7 +35,7 @@ const
   CampaignPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Prot.dll';
   RanksPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Ranks.dll';
   RenovationPath = 'Mods\ShusRangers\ShuMercs\DATA\Script\ShuMercs_Renovation.dll';
-  Imports: array[0..106] of WideString = (
+  Imports: array[0..107] of WideString = (
     'ClearRank', 'CountRanks', 'SetRank', 'RemoveRank', 'RankVersion', 'FactionVersion', 'StarDays', 'DropHas', 'DropTake',
     'InitRanks', 'RankImages', 'LoadReset', 'TypeShow', 'PlanetFloor', 'WarInit', 'WarShow', 'WarBar', 'SetEmblem',
     'RenHQGuard', 'RenCanDock', 'ProtAltAdd', 'ProtAltCond', 'ProtAltOn', 'ProtAltOwn',
@@ -54,6 +54,7 @@ const
     'ProtFrontDist', 'ProtQuestsFail',
     'ProtClanLeave', 'ProtInvestOff', 'ProtProgOff', 'ProtRCWinBlock', 'ProtPwChance',
     'ProtCivAway', 'ProtCivClear', 'ProtCivGuest', 'ProtCivStray', 'ProtCivKick',
+    'RenBuyDrop',
     'RenKit', 'RenSquad', 'RenEmployer', 'ProtKill', 'ProtMapVersion', 'ProtExeOk', 'ProtArmyPlan'
   );
 
@@ -258,6 +259,48 @@ begin
     Ranger.FreeInstance;
     Binding.FreeInstance;
     Galaxy.Rangers.Free;
+  end;
+end;
+
+procedure TestProcurement;
+var
+  Engine: TEngine;
+  I: Integer;
+begin
+  Ship.Id := 624;
+  Ship.Inventory := TObjectList.Create;
+  Engine := TEngine(TEngine.NewInstance);
+  try
+    Engine.ItemType := t_Engine;
+    Engine.TechLevel := 3;
+    Item.Id := 410;
+    Ship.Inventory.Add(Engine);
+    Ship.Inventory.Add(Item);
+    ExpectValue('RenBuyDrop(624,0,44,44,3)', 1);
+    ExpectValue('RenBuyDrop(624,410,44,44,3)', 1);
+    Check(TakeRenovationDrop(Ship, Ship) = nil, 'Other killer cannot consume a request');
+    Check(TakeRenovationDrop(Player, Ship) = Item, 'Exact item beats fallback');
+    Check(TakeRenovationDrop(Player, Ship) = nil, 'A request is consumed once');
+    ExpectValue('RenBuyDrop(624,999,44,44,4)', 1);
+    Check(TakeRenovationDrop(Player, Ship) = nil, 'Insufficient level');
+    ExpectValue('RenBuyDrop(624,999,44,44,3)', 1);
+    Engine.NoDropFlag := 1;
+    Check(TakeRenovationDrop(Player, Ship) = nil, 'Protected fallback');
+    Engine.NoDropFlag := 0;
+    ExpectValue('RenBuyDrop(624,999,44,44,3)', 1);
+    Check(TakeRenovationDrop(Player, Ship) = Engine, 'Eligible fallback');
+    for I := 1 to 8 do
+      ExpectValue('RenBuyDrop(' + IntToStr(I) + ',0,44,44,3)', I);
+    ExpectValue('RenBuyDrop(624,410,44,44,3)', 8);
+    Check(TakeRenovationDrop(Player, Ship) = nil, 'Request limit');
+    ExpectValue('RenBuyDrop(0,0,0,0,0)', 0);
+    ExpectValue('RenBuyDrop(624,410,44,44,3)', 1);
+    ExpectValue('LoadReset(0)', 1);
+    Check(TakeRenovationDrop(Player, Ship) = nil, 'Load clears temporary requests');
+  finally
+    Ship.Inventory.Clear;
+    FreeAndNil(Ship.Inventory);
+    Engine.FreeInstance;
   end;
 end;
 
@@ -703,6 +746,7 @@ begin
     ExpectValue('ProtFactionWar()', 0);
     ExpectImportError('Value = ProtStarCount(Item);', 'Invalid object handle');
     Star.Ships.Clear;
+    TestProcurement;
     TestRenovation;
     TestTerritory;
     TestArmy;
@@ -888,6 +932,7 @@ begin
         + 'ProtCivGuest = ImportedFunction("ShuMercsHQProt", "ProtCivGuest");'
         + 'ProtCivStray = ImportedFunction("ShuMercsHQProt", "ProtCivStray");'
         + 'ProtCivKick = ImportedFunction("ShuMercsHQProt", "ProtCivKick");'
+        + 'RenBuyDrop = ImportedFunction("ShuMercsRenDll", "RenBuyDrop");'
         + 'ProtArmyPlan = ImportedFunction("ShuMercsHQProt", "ProtArmyPlan");'
         + 'PlanetFloor = ImportedFunction("ShuMercsRenDll", "RenPlanetFloor");',
         Scope);

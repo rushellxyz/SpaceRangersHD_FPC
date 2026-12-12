@@ -72,15 +72,15 @@ These are the named PE exports in the builds identified in [DEVELOPING.md](../DE
 
 ## ShuMercs_Renovation.dll
 
-### Pascal callback (16)
+### Pascal callback (17)
 
-`RenCanDock` `RenDropHas` `RenDropTake` `RenEmployer` `RenHQGuard` `RenKit`
+`RenBuyDrop` `RenCanDock` `RenDropHas` `RenDropTake` `RenEmployer` `RenHQGuard` `RenKit`
 `RenLoadReset` `RenPlanetFloor` `RenReloc` `RenSab` `RenSabOpen` `RenSpy` `RenSquad`
 `RenStarDays` `RenTypeShow` `RenWatch`
 
-### Unregistered (5)
+### Unregistered (4)
 
-`RenBail` `RenBuyDrop` `RenDllOn` `RenDocsWindow` `RenOp`
+`RenBail` `RenDllOn` `RenDocsWindow` `RenOp`
 
 ### Unregistered diagnostic (17)
 

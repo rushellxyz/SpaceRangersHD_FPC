@@ -262,6 +262,13 @@ has 38 named exports in the tested revision.
   system and hyperspace during movement and latches a disconnect until
   the script reads it. Its int token is compared against live galaxy
   ships, with explicit failure on ambiguity.
+- `RenBuyDrop` registers up to eight procurement requests by ship ID.
+  A player kill consumes one request. The exact inventory ID takes
+  priority, followed by an unprotected item of the requested type and
+  level. `TNormalShip.ProcessShipKill` dispatches the selected item
+  through `DropItemIntoStar`. Load reset clears the table before the
+  script replays it. Tests cover replacement, limits and selection.
+  A live procurement contract and its loot animation remain unverified.
 - `RenReloc` remembers the moving HQ and uses the station departure
   and jump movie paths when the player is aboard. The script schedules
   the teleport. Travel from other screens is unverified.
@@ -270,7 +277,7 @@ The interpreter tests cover sabotage targeting, admission and expiry,
 a reset and replay, relocation registration, and an interrupted spy
 link at 201 units. Full service contracts, dialogue and callbacks with
 active missions still need in-game tests. Remaining missing imports
-include service discounts, prison bail, procurement and RenOp.
+include service discounts, prison bail, RenDocsWindow and RenOp.
 
 **`ShuMercsHQ_Prot.dll`** (SHA-256
 `00373d8c3cb446cd515afc0d19994bd72bfe6787776148d25d4f8bc92c0f462a`)
@@ -463,6 +470,10 @@ the first turn still reported war, one territory and the same faction.
 faction while retaining the territory. The game quicksaved at 9799 both
 with and without a restart. The test bypassed the story prerequisites
 by calling script functions. It does not verify the full quest line.
+A further restart from the war save tested `ProtStarDrop(star, 0)`
+on turn 9797 after peace. It returned 1. The territory count stayed
+at zero on turns 9797–9799. An ordinary release build also loaded the
+9794 war save and wrote a turn save at 9796.
 
 Running profiles concurrently can produce a save-sync port warning.
 

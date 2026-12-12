@@ -10,6 +10,7 @@ function RenovationKitStorage(Flag: Byte; Location: TObject): Boolean;
 function RenovationShipLabel(Ship: TObject): WideString;
 function RenovationBlocksDocking(const StationType: WideString; Ship: TObject): Boolean;
 function RenovationCargoReserve(Ship: TObject; Desired: Integer): Integer;
+function TakeRenovationDrop(Killer, Victim: TObject): TObject;
 function RenovationDisabled(Station: TObject): Boolean;
 function RenovationStationAccess(Station, Visitor: TObject): Boolean;
 function RenovationStationCaption(Station: TObject): WideString;
@@ -53,7 +54,15 @@ const
     'Trainee', 'Specialist', 'Inspector', 'Contractor', 'Curator', 'Advisor', 'Commander', 'Commissar', 'Head'
   );
 
+type
+  TBuyDrop = record
+    ShipId, ItemId: Cardinal;
+    FirstType, LastType, Level: Integer;
+  end;
+
 var
+  BuyDrops: array[0..7] of TBuyDrop;
+  BuyDropCount: Integer;
   StateLock: TRTLCriticalSection;
   Ranks: array[0..511] of record
     ShipId: Integer;
@@ -96,6 +105,7 @@ end;
 
 procedure ResetRenovationState;
 begin
+  BuyDropCount := 0;
   WatchMode := 0;
   WatchTurn := -1;
   LastStar := 0;
@@ -842,6 +852,81 @@ begin
     Result := EnsureRange(Remaining, 0, Desired);
 end;
 
+procedure BuyDrop(Args: array of TVarEC; Code: TCodeEC);
+var
+  Index: Integer;
+  Id: Cardinal;
+begin
+  Id := Cardinal(Args[1].GetInt);
+  EnterCriticalSection(StateLock);
+  try
+    if Id = 0 then
+      BuyDropCount := 0
+    else
+    begin
+      Index := 0;
+      while (Index < BuyDropCount) and (BuyDrops[Index].ShipId <> Id) do
+        Inc(Index);
+      if Index < Length(BuyDrops) then
+      begin
+        if Index = BuyDropCount then
+          Inc(BuyDropCount);
+        BuyDrops[Index].ShipId := Id;
+        BuyDrops[Index].ItemId := Cardinal(Args[2].GetInt);
+        BuyDrops[Index].FirstType := Args[3].GetInt;
+        BuyDrops[Index].LastType := Args[4].GetInt;
+        BuyDrops[Index].Level := Args[5].GetInt;
+      end;
+    end;
+    Args[0].SetInt(BuyDropCount);
+  finally
+    LeaveCriticalSection(StateLock);
+  end;
+end;
+
+function TakeRenovationDrop(Killer, Victim: TObject): TObject;
+var
+  Index: Integer;
+  Request: TBuyDrop;
+  Ship: TShip;
+  Item: TItem;
+begin
+  Result := nil;
+  if (Killer = nil) or (Killer <> GetPlayer) or (Victim = nil) then
+    Exit;
+  Ship := TShip(Victim);
+  EnterCriticalSection(StateLock);
+  try
+    Index := 0;
+    while (Index < BuyDropCount) and (BuyDrops[Index].ShipId <> Ship.Id) do
+      Inc(Index);
+    if Index = BuyDropCount then
+      Exit;
+    Request := BuyDrops[Index];
+    Dec(BuyDropCount);
+    BuyDrops[Index] := BuyDrops[BuyDropCount];
+  finally
+    LeaveCriticalSection(StateLock);
+  end;
+  if (Ship.Inventory = nil) or (Ship.Inventory.Count > 512) then
+    Exit;
+  // A named specimen takes priority even if an earlier item meets the fallback criteria.
+  if Request.ItemId <> 0 then
+    for Index := 0 to Ship.Inventory.Count - 1 do
+    begin
+      Item := Ship.Inventory[Index];
+      if (Item <> nil) and (Item.Id = Request.ItemId) then
+        Exit(Item);
+    end;
+  for Index := 0 to Ship.Inventory.Count - 1 do
+  begin
+    Item := Ship.Inventory[Index];
+    if (Item is TEquipment) and (Ord(Item.ItemType) >= Request.FirstType) and (Ord(Item.ItemType) <= Request.LastType)
+        and (Item.ScriptItem = nil) and (Item.NoDropFlag = 0) and (TEquipment(Item).GetLevel >= Request.Level) then
+      Exit(Item);
+  end;
+end;
+
 procedure LoadReset(Args: array of TVarEC; Code: TCodeEC);
 begin
   EnterCriticalSection(StateLock);
@@ -936,6 +1021,7 @@ initialization
   RegisterNativeScriptFunction(RanksLibrary, 'int,ProtRanksCount', @RankGetCount);
   RegisterNativeScriptFunction(RanksLibrary, 'int,ProtRanksVersion', @RankGetVersion);
   RegisterNativeScriptFunction(RanksLibrary, 'int,ProtFactionVersion', @FactionGetVersion);
+  RegisterNativeScriptFunction(RenovationLibrary, 'int,RenBuyDrop,int,int,int,int,int', @BuyDrop);
   RegisterNativeScriptFunction(RenovationLibrary, 'int,RenKit,str,str,str', @SetKit);
   RegisterNativeScriptFunction(RenovationLibrary, 'int,RenSquad,int,dword,str', @SetSquad);
   RegisterNativeScriptFunction(RenovationLibrary, 'int,RenEmployer,dword,str', @SetEmployer);
