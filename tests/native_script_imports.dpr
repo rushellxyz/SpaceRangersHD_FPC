@@ -35,7 +35,7 @@ const
   CampaignPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Prot.dll';
   RanksPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Ranks.dll';
   RenovationPath = 'Mods\ShusRangers\ShuMercs\DATA\Script\ShuMercs_Renovation.dll';
-  Imports: array[0..127] of WideString = (
+  Imports: array[0..129] of WideString = (
     'ClearRank', 'CountRanks', 'SetRank', 'RemoveRank', 'RankVersion', 'FactionVersion', 'StarDays', 'DropHas', 'DropTake',
     'InitRanks', 'RankImages', 'LoadReset', 'TypeShow', 'PlanetFloor', 'WarInit', 'WarShow', 'WarBar', 'SetEmblem',
     'RenHQGuard', 'RenCanDock', 'ProtAltAdd', 'ProtAltCond', 'ProtAltOn', 'ProtAltOwn',
@@ -62,7 +62,7 @@ const
     'ProtPwInfo',
     'ProtFleetInit', 'ProtFleetAdopt', 'ProtFleetPick', 'ProtVideo',
     'ProtMercPick',
-    'ProtBigOwn', 'ProtFlagRehomed',
+    'ProtBigOwn', 'ProtFlagRehomed', 'ProtTerronLock', 'ProtKellerMortal',
     'RenKit', 'RenSquad', 'RenEmployer', 'ProtKill', 'ProtMapVersion', 'ProtExeOk', 'ProtArmyPlan'
   );
 
@@ -859,6 +859,25 @@ begin
   Binding := TScriptShip(TScriptShip.NewInstance);
   Other := TShip(TShip.NewInstance);
   try
+    ExpectValue('ProtTerronLock(1)', -1);
+    Check(Galaxy.TerronWeaponLockTurn = -1, 'Terron targeting disabled');
+    ExpectValue('ProtTerronLock(1)', -1);
+    ExpectValue('ProtTerronLock(0)', 0);
+    Galaxy.TerronWeaponLockTurn := 452;
+    ExpectValue('ProtTerronLock(1)', 452);
+    ExpectValue('ProtTerronLock(0)', 452);
+    Galaxy.TerronWeaponLockTurn := 0;
+    Check(ConsumeKellerProtection(True), 'Default Keller protection');
+    ExpectValue('ProtKellerMortal(1)', 1);
+    ExpectValue('ProtKellerMortal(-1)', 1);
+    Check(not ConsumeKellerProtection(True), 'One lethal hit bypasses Keller protection');
+    Check(ConsumeKellerProtection(True), 'Keller protection restored');
+    ExpectValue('ProtKellerMortal(1)', 1);
+    Check(not ConsumeKellerProtection(False), 'Other ships are mortal');
+    Check(ConsumeKellerProtection(True), 'Other lethal hit consumed the override');
+    ExpectValue('ProtKellerMortal(1)', 1);
+    ExpectValue('ProtKellerMortal(0)', 1);
+    Check(ConsumeKellerProtection(True), 'Keller override revoked');
     Ship.ScriptShip := Binding;
     Ship.CurrentStanding := ssCustom;
     Ship.TypeId := stWarrior;
@@ -1157,6 +1176,8 @@ begin
         + 'ProtFleetPick = ImportedFunction("ShuMercsHQProt", "ProtFleetPick");'
         + 'ProtVideo = ImportedFunction("ShuMercsHQProt", "ProtVideo");'
         + 'ProtMercPick = ImportedFunction("ShuMercsHQProt", "ProtMercPick");'
+        + 'ProtTerronLock = ImportedFunction("ShuMercsHQProt", "ProtTerronLock");'
+        + 'ProtKellerMortal = ImportedFunction("ShuMercsHQProt", "ProtKellerMortal");'
         + 'ProtBigOwn = ImportedFunction("ShuMercsHQProt", "ProtBigOwn");'
         + 'ProtFlagRehomed = ImportedFunction("ShuMercsHQProt", "ProtFlagRehomed");'
         + 'ProtArmyPlan = ImportedFunction("ShuMercsHQProt", "ProtArmyPlan");'

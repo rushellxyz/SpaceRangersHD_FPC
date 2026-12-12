@@ -4193,7 +4193,13 @@ begin
     Exit;
   end;
   ExpectedHullPoints := 0;
-  if (GetHull.HullPoints - AdjustedDamage <= 0) and (KellerShip <> Self) and not (dkNonLethal in DamageFlags) then
+  if (GetHull.HullPoints - AdjustedDamage <= 0)
+{$IFDEF NATIVE_SHUMERCS}
+      and not ConsumeKellerProtection(KellerShip = Self)
+{$ELSE}
+      and (KellerShip <> Self)
+{$ENDIF}
+      and not (dkNonLethal in DamageFlags) then
   begin
     if Attacker <> nil then
     begin

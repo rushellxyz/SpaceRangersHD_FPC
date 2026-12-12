@@ -26,6 +26,7 @@ function ProtectorateEconomicNews: Boolean;
 function ProtectorateScore: Boolean;
 procedure ProtectorateDocked(Ship: TObject);
 procedure ResetProtectorate;
+function ConsumeKellerProtection(IsKeller: Boolean): Boolean;
 function ProtectorateBounty(Ship: TObject): WideString;
 function ProtectorateSeriesItem(ModuleIndex: Integer): Boolean;
 function ProtectorateMercenaryKill(Ship: TObject): Boolean;
@@ -47,7 +48,7 @@ const
 
 var
   StateLock: TRTLCriticalSection;
-  HullActive, ScienceWindow: Boolean;
+  HullActive, ScienceWindow, KellerMortalArmed: Boolean;
   SelectedHull: Integer;
   FireGalaxy: TGalaxy;
   FireActive: Boolean;
@@ -100,6 +101,7 @@ begin
     ResetOffensives;
     ResetArmy;
     ResetCampaign;
+    KellerMortalArmed := False;
     ScienceWindow := False;
     HullActive := False;
     SelectedHull := 0;
@@ -1197,6 +1199,38 @@ begin
   Result.Duplicates := dupIgnore;
 end;
 
+procedure TerronLock(Args: array of TVarEC; Code: TCodeEC);
+begin
+  if Galaxy = nil then
+  begin
+    Args[0].SetInt(-2);
+    Exit;
+  end;
+  // Positive turn numbers belong to the original campaign.
+  if Args[1].GetInt > 0 then
+  begin
+    if Galaxy.TerronWeaponLockTurn = 0 then
+      Galaxy.TerronWeaponLockTurn := -1;
+  end
+  else if Galaxy.TerronWeaponLockTurn = -1 then
+    Galaxy.TerronWeaponLockTurn := 0;
+  Args[0].SetInt(Galaxy.TerronWeaponLockTurn);
+end;
+
+procedure KellerMortal(Args: array of TVarEC; Code: TCodeEC);
+begin
+  if Args[1].GetInt >= 0 then
+    KellerMortalArmed := Args[1].GetInt <> 0;
+  Args[0].SetInt(1);
+end;
+
+function ConsumeKellerProtection(IsKeller: Boolean): Boolean;
+begin
+  // The next potentially lethal hit consumes the override even for another victim.
+  Result := IsKeller and not KellerMortalArmed;
+  KellerMortalArmed := False;
+end;
+
 procedure RegisterExports;
 
   procedure Defer(const Path, Signature: WideString);
@@ -1253,9 +1287,9 @@ begin
   RegisterCampaignImports(LibraryPath);
   Defer(LibraryPath, 'int,ProtRenKit,str,str,str');
   Defer(LibraryPath, 'int,ProtVideo,int');
-  Defer(LibraryPath, 'int,ProtTerronLock,int');
+  RegisterNativeScriptFunction(LibraryPath, 'int,ProtTerronLock,int', @TerronLock);
   RegisterNativeScriptFunction(LibraryPath, 'int,ProtSpaceWin', @SpaceWin);
-  Defer(LibraryPath, 'int,ProtKellerMortal,int');
+  RegisterNativeScriptFunction(LibraryPath, 'int,ProtKellerMortal,int', @KellerMortal);
   Defer(LibraryPath, 'int,ProtCamo,dword,int');
 end;
 
