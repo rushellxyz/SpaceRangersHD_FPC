@@ -853,6 +853,10 @@ begin
 end;
 
 function TItem.GetGraphObject: TContainerSE;
+{$IFDEF NATIVE_SHUMERCS}
+var
+  ContainerKey: WideString;
+{$ENDIF}
 
   procedure CreateContainer(GraphKey: WideString); { Captures the item at ParentFrame-4; caller removes ParentFrame. }
   begin
@@ -862,6 +866,12 @@ function TItem.GetGraphObject: TContainerSE;
 begin
   if GraphObject = nil then
   begin
+{$IFDEF NATIVE_SHUMERCS}
+    ContainerKey := ProtectorateContainer(Id, Position, Weight);
+    if ContainerKey <> '' then
+      CreateContainer(ContainerKey)
+    else
+{$ENDIF}
     if Self is TMicroModule then
     begin
       if (MicroModuleTemplates[(Self as TMicroModule).MicroModuleIndex - 1].KindGraph <> '')

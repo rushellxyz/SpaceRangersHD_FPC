@@ -4,6 +4,12 @@ unit ProtectorateNative;
 
 interface
 
+uses
+  EC_Struct;
+
+procedure MarkProtectorateLoot(Source: TObject; Id: Cardinal; var Origin, Destination: TPointF);
+function ProtectorateContainer(Id: Cardinal; const Position: TPointF; Weight: Integer): WideString;
+
 procedure ConfigureProtectorate(Enabled: Boolean);
 procedure ProtectorateRecordKill(Killer, Victim: TObject);
 function ProtectorateBlocksCall(const Key: WideString): Boolean;
@@ -24,7 +30,7 @@ uses
   Classes, SysUtils, Math, ProtectorateCampaign, ProtectorateFaction, ProtectorateOffensive,
   EC_Expression, EC_Str,
   GameScriptLibrary, NativeScriptLibrary, GameObjectRegistry,
-  GR_Main, aGalaxy, aNormalShip, aGalaxyStruct, aShip, aPlayer, aScript, aScriptFun;
+  GR_Main, aGalaxy, aPlanet, aNormalShip, aGalaxyStruct, aShip, aPlayer, aScript, aScriptFun;
 
 const
   LibraryPath = 'Mods/ShusRangers/RiseOfTheProtectorate/DATA/Script/ShuMercsHQ_Prot.dll';
@@ -47,6 +53,8 @@ var
   AltQueried, AltEnabled: Boolean;
   OwnGreeting, TerritoryMode: Integer;
   Territory: TStringList;
+  BadgeModule, GhostRepairs: Integer;
+  DropBoxes: Boolean;
   BlockCalls, EconomicNews, PeaceWithClan, MarkScore, CatchAtHQ: Boolean;
 
 procedure ConfigureProtectorate(Enabled: Boolean);
@@ -62,6 +70,9 @@ begin
     ResetFaction;
     ResetOffensives;
     ResetCampaign;
+    BadgeModule := -1;
+    DropBoxes := False;
+    GhostRepairs := 0;
     BountyDead := '';
     BountyAlive := '';
     AlivePercent := 150;
@@ -159,6 +170,8 @@ begin
     Exit;
   EnterCriticalSection(StateLock);
   try
+    if BadgeModule = ModuleIndex - 1 then
+      Exit(True);
     for Index := Low(Series) to High(Series) do
       if Series[Index] = ModuleIndex - 1 then
         Exit(True);
@@ -204,6 +217,113 @@ begin
     Result := Organization
   else if Pos('SubFactionFreelancers', Name) = 1 then
     Result := Freelancer;
+end;
+
+procedure OwnBadge(Args: array of TVarEC; Code: TCodeEC);
+begin
+  if Args[1].GetInt >= 0 then
+    BadgeModule := Args[1].GetInt;
+  Args[0].SetInt(1); // TItem.GetOwnerConfigName
+end;
+
+procedure DropBoxOn(Args: array of TVarEC; Code: TCodeEC);
+begin
+  DropBoxes := True;
+  Args[0].SetInt(3); // graph lookup and QueueMovingItemDrop
+end;
+
+// The DLL stores a two-byte item signature in the fractional coordinates.
+// Keep both endpoints marked so existing saves need no extra fields.
+procedure LootSignature(Id: Cardinal; out X, Y: Byte);
+var
+  Hash: QWord;
+begin
+  Hash := QWord(Id) * $9E3779B1;
+  X := (Hash shr 16) and $FF;
+  Y := (Hash shr 24) and $FF;
+  if X = 0 then
+    X := $5A;
+  if Y = 0 then
+    Y := $A5;
+end;
+
+procedure MarkProtectorateLoot(Source: TObject; Id: Cardinal; var Origin, Destination: TPointF);
+var
+  X, Y: Byte;
+  Ship: TShip;
+
+  procedure Mark(var Point: TPointF);
+  begin
+    Point.X := ((Round(Point.X * 256) and not Int64(255)) or X) / 256;
+    Point.Y := ((Round(Point.Y * 256) and not Int64(255)) or Y) / 256;
+  end;
+
+begin
+  if not DropBoxes or (TerritoryMode = 0) or not (Source is TShip) then
+    Exit;
+  Ship := TShip(Source);
+  if (Ship <> GetPlayer) and (Faction(Ship) <> Protectorate)
+      and not ((Ship.TypeId = stRanger) and (Ship.TypeNameOverrideKey = 'ProtOperative'))
+      and not ((Ship.TypeId = stTransport) and (Ship.ScriptShip <> nil)
+          and ((Ship.TypeNameOverrideKey = 'ProtFleetE') or (Ship.TypeNameOverrideKey = 'ProtFleetL')
+              or (Ship.TypeNameOverrideKey = 'ProtFleetT'))) then
+    Exit;
+  if (Abs(Origin.X) >= 8191) or (Abs(Origin.Y) >= 8191) or (Abs(Destination.X) >= 8191) or (Abs(Destination.Y) >= 8191) then
+    Exit;
+  LootSignature(Id, X, Y);
+  Mark(Origin);
+  Mark(Destination);
+end;
+
+function ProtectorateContainer(Id: Cardinal; const Position: TPointF; Weight: Integer): WideString;
+var
+  X, Y: Byte;
+begin
+  Result := '';
+  if not DropBoxes or (Abs(Position.X) >= 8191) or (Abs(Position.Y) >= 8191) then
+    Exit;
+  LootSignature(Id, X, Y);
+  if ((Round(Position.X * 256) and 255) = X) and ((Round(Position.Y * 256) and 255) = Y) then
+    Result := 'Protectorate' + IntToStr(Ord(Weight >= 30) + Ord(Weight >= 60) + Ord(Weight >= 100));
+end;
+
+procedure GhostFix(Args: array of TVarEC; Code: TCodeEC);
+var
+  I, J: Integer;
+  Planet: TPlanet;
+  Ship: TShip;
+
+  function InSpace(Star: TStar): Boolean;
+  begin
+    Result := (Star <> nil) and (Star.Ships.IndexOf(Ship) >= 0);
+  end;
+
+begin
+  if Args[1].GetInt = 1 then
+  begin
+    GhostRepairs := 0;
+    if Galaxy <> nil then
+      for I := 0 to Galaxy.Planets.Count - 1 do
+      begin
+        Planet := Galaxy.Planets[I];
+        if (Planet.Warriors = nil) or (Planet.CurrentStar = nil) then
+          Continue;
+        for J := 0 to Planet.Warriors.Count - 1 do
+        begin
+          Ship := Planet.Warriors[J];
+          if (Ship = nil) or (Ship.TypeId <> stWarrior) or Ship.InHyperspace or (Ship.LiberationGroup <> nil)
+              or (Ship.HomePlanet <> Planet) or InSpace(Ship.CurrentStar)
+              or ((Ship.CurrentPlanet <> nil) and InSpace(Ship.CurrentPlanet.CurrentStar))
+              or ((Ship.CurrentStar = Planet.CurrentStar) and (Ship.CurrentPlanet = Planet)) then
+            Continue;
+          Ship.CurrentPlanet := Planet;
+          Ship.CurrentStar := Planet.CurrentStar;
+          Ship.DockedTo := nil;
+          Inc(GhostRepairs);
+        end;
+      end;
+  end;
+  Args[0].SetInt(GhostRepairs);
 end;
 
 function ProtectorateMercenaryKill(Ship: TObject): Boolean;
@@ -678,6 +798,9 @@ begin
   Defer(LibraryPath, 'int,ProtTypeClear');
   RegisterFactionImports(RanksPath, LibraryPath);
   RegisterOffensiveImports(LibraryPath);
+  RegisterNativeScriptFunction(LibraryPath, 'int,ProtOwnBadge,int', @OwnBadge);
+  RegisterNativeScriptFunction(LibraryPath, 'int,ProtDropBoxOn', @DropBoxOn);
+  RegisterNativeScriptFunction(LibraryPath, 'int,ProtGhostFix,int', @GhostFix);
   RegisterCampaignImports(LibraryPath);
   Defer(LibraryPath, 'int,ProtTypeInit');
   Defer(LibraryPath, 'int,ProtTypeSet,int,int');
@@ -693,7 +816,6 @@ begin
   Defer(LibraryPath, 'int,ProtArmyFree,dword');
   Defer(LibraryPath, 'dword,ProtArmyStray,int');
   Defer(LibraryPath, 'int,ProtArmyLand,dword');
-  Defer(LibraryPath, 'int,ProtGhostFix,int');
   Defer(LibraryPath, 'int,ProtRenKit,str,str,str');
   Defer(LibraryPath, 'int,ProtFrontDist,dword');
   Defer(LibraryPath, 'dword,ProtCivStray,int');
@@ -712,12 +834,10 @@ begin
   Defer(LibraryPath, 'int,ProtSpaceWin');
   Defer(LibraryPath, 'int,ProtKellerMortal,int');
   Defer(LibraryPath, 'int,ProtCamo,dword,int');
-  Defer(LibraryPath, 'int,ProtOwnBadge,int');
   Defer(LibraryPath, 'int,ProtStRelFix');
   Defer(LibraryPath, 'int,ProtDom,int,dword,dword');
   Defer(LibraryPath, 'int,ProtWbAtk,int');
   Defer(LibraryPath, 'int,ProtNstMode,int');
-  Defer(LibraryPath, 'int,ProtDropBoxOn');
   Defer(LibraryPath, 'int,ProtBigOwn,int');
   Defer(LibraryPath, 'int,ProtStarHolders,dword');
   Defer(LibraryPath, 'int,ProtMercPick,dword,dword,int,int');

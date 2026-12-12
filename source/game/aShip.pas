@@ -9793,6 +9793,9 @@ begin
     ActionResult := TScriptItem(Item.ScriptItem).RunActionCode(satOnDropItem, Self, Item, nil, ActionResult);
   if ActionResult = 0 then
   begin
+{$IFDEF NATIVE_SHUMERCS}
+    MarkProtectorateLoot(Self, Item.Id, Item.Position, Drop.Destination);
+{$ENDIF}
     CurrentStar.MovingDropItems.Add(Drop);
     if not ((Self is TKling) and (Item is TProtoplasm)) and (GetPlayer <> Self) then
       AddRecentlyDroppedItem(Item);

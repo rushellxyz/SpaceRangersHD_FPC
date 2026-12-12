@@ -32,7 +32,7 @@ const
   CampaignPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Prot.dll';
   RanksPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Ranks.dll';
   RenovationPath = 'Mods\ShusRangers\ShuMercs\DATA\Script\ShuMercs_Renovation.dll';
-  Imports: array[0..63] of WideString = (
+  Imports: array[0..66] of WideString = (
     'ClearRank', 'CountRanks', 'SetRank', 'RemoveRank', 'RankVersion', 'FactionVersion', 'StarDays', 'DropHas', 'DropTake',
     'InitRanks', 'RankImages', 'LoadReset', 'TypeShow', 'PlanetFloor', 'WarInit', 'WarShow', 'WarBar', 'SetEmblem',
     'RenHQGuard', 'RenCanDock', 'ProtAltAdd', 'ProtAltCond', 'ProtAltOn', 'ProtAltOwn',
@@ -41,6 +41,7 @@ const
     'ProtStarPresence', 'ProtStarCount', 'ProtFactionInit', 'ProtFactionRefresh', 'ProtFactionWar', 'ProtGuestSet', 'ProtKCSet',
     'ProtOffInit', 'ProtOffNew', 'ProtOffAdd', 'ProtOffStart', 'ProtOffShips', 'ProtOffCount',
     'ProtNewsInit', 'ProtNewsMute', 'ProtOpInit', 'ProtOpMode', 'ProtOpParam', 'ProtOpEminent', 'ProtOpTitlePick', 'ProtSaveEmblem',
+    'ProtOwnBadge', 'ProtDropBoxOn', 'ProtGhostFix',
     'RenKit', 'RenSquad', 'RenEmployer', 'ProtKill', 'ProtMapVersion', 'ProtExeOk', 'ProtArmyPlan'
   );
 
@@ -194,6 +195,42 @@ begin
   end;
 end;
 
+procedure TestLootAndGarrison;
+begin
+  ExpectValue('ProtOwnBadge(14)', 1);
+  Check(ProtectorateSeriesItem(15), 'Hull badge module');
+  ExpectValue('ProtDropBoxOn()', 3);
+  ExpectValue('ProtTerrMode(1)', 1);
+  Item.Position.X := -125.25;
+  Item.Position.Y := 615;
+  OtherItem.Position := Item.Position;
+  MarkProtectorateLoot(Ship, 7854, Item.Position, OtherItem.Position);
+  Check(ProtectorateContainer(7854, Item.Position, 29) = 'Protectorate0', 'Small faction container');
+  Check(ProtectorateContainer(7854, OtherItem.Position, 100) = 'Protectorate3', 'Destination signature');
+  Check(ProtectorateContainer(7855, Item.Position, 100) = '', 'Unrelated item');
+  Galaxy.Planets := TList.Create;
+  Galaxy.Planets.Add(Planet);
+  Planet.Warriors := TObjectList.Create;
+  try
+    Planet.Warriors.Add(Ship);
+    Ship.HomePlanet := Planet;
+    Ship.CurrentPlanet := nil;
+    Star.Ships.Add(Ship);
+    ExpectValue('ProtGhostFix(1)', 0);
+    Star.Ships.Clear;
+    ExpectValue('ProtGhostFix(1)', 1);
+    Check((Ship.CurrentPlanet = Planet) and (Ship.CurrentStar = Star), 'Missing garrison restored to home');
+    ExpectValue('ProtGhostFix(0)', 1);
+    ExpectValue('ProtGhostFix(1)', 0);
+  finally
+    Ship.CurrentPlanet := nil;
+    Ship.HomePlanet := nil;
+    Planet.Warriors.Clear;
+    FreeAndNil(Planet.Warriors);
+    FreeAndNil(Galaxy.Planets);
+  end;
+end;
+
 procedure TestFaction;
 var
   Binding: TScriptShip;
@@ -253,6 +290,7 @@ begin
     ExpectValue('ProtFactionWar()', 0);
     ExpectImportError('Value = ProtStarCount(Item);', 'Invalid object handle');
     Star.Ships.Clear;
+    TestLootAndGarrison;
     TestOffensive;
     TestCampaign;
   finally
@@ -384,6 +422,9 @@ begin
         + 'ProtOpEminent = ImportedFunction("ShuMercsHQProt", "ProtOpEminent");'
         + 'ProtOpTitlePick = ImportedFunction("ShuMercsHQProt", "ProtOpTitlePick");'
         + 'ProtSaveEmblem = ImportedFunction("ShuMercsHQProt", "ProtSaveEmblem");'
+        + 'ProtOwnBadge = ImportedFunction("ShuMercsHQProt", "ProtOwnBadge");'
+        + 'ProtDropBoxOn = ImportedFunction("ShuMercsHQProt", "ProtDropBoxOn");'
+        + 'ProtGhostFix = ImportedFunction("ShuMercsHQProt", "ProtGhostFix");'
         + 'ProtArmyPlan = ImportedFunction("ShuMercsHQProt", "ProtArmyPlan");'
         + 'PlanetFloor = ImportedFunction("ShuMercsRenDll", "RenPlanetFloor");',
         Scope);

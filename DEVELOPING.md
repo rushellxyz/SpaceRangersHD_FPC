@@ -287,6 +287,15 @@ tracks the two probes and stores the 22 values, but their downstream
 uses in the AI are outstanding. The tests exercise agent selection and
 replacement, reward filters, the emblem toggle and the probes.
 
+`ProtOwnBadge` supports the HQ battleship module ID in addition to
+the seven series IDs. The hull model fallback is not implemented.
+`ProtDropBoxOn` covers graph lookup and queued drops. The signature
+in fractional item coordinates, derived from the item ID, survives the
+existing position format. Four other EXE drop sites remain unmatched.
+`ProtGhostFix` restores orphaned home warriors to the planet unless
+they are in space, in transit or in an active group. Tests cover the
+signature at both endpoints and repeated garrison reconciliation.
+
 ### Offensive groups
 
 `ProtectorateOffensive.pas` maps `ProtOffNew`, `ProtOffAdd`, `ProtOffStart`,
@@ -336,7 +345,7 @@ and reached the star map and turn 306. The existing Voyager HQ save
 opened in the hangar at turn 9770. The original
 save now reaches the star map and writes TurnSave on turn 9772.
 Reloading that TurnSave triggers another path in `g_ProtOnLoad`,
-starting with `ProtOwnBadge`. Keep the original save for comparison.
+which now reaches `ProtMapInit`. Keep the original save for comparison.
 The unmodded jump and resave passed in both configurations. Android
 ARM64 was cross-compiled and packaged. Device testing is outstanding.
 
