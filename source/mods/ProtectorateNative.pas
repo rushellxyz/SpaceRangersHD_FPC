@@ -10,10 +10,13 @@ uses
 procedure MarkProtectorateLoot(Source: TObject; Id: Cardinal; var Origin, Destination: TPointF);
 function ProtectorateContainer(Id: Cardinal; const Position: TPointF; Weight: Integer): WideString;
 
+function TerritoryContains(Id: Cardinal): Boolean;
 function ProtectorateMapColor(Star: TObject): WideString;
 function ProtectorateTypeKey(Id: Cardinal): WideString;
 procedure ConfigureProtectorate(Enabled: Boolean);
 function LostPirateContest(System: TObject): Boolean;
+function ProtectorateHullSeries: Integer;
+procedure RecordProtectorateHit(Ship: TObject);
 procedure ProtectorateLiberation(System: TObject);
 procedure ProtectorateRecordKill(Killer, Victim: TObject);
 function ProtectorateBlocksCall(const Key: WideString): Boolean;
@@ -31,7 +34,7 @@ function ProtectorateTextKey(const Key: WideString): WideString;
 implementation
 
 uses
-  Classes, SysUtils, Math, ProtectorateCampaign, ProtectorateFaction, ProtectorateOffensive,
+  Classes, SysUtils, Math, ProtectorateArmy, ProtectorateCampaign, ProtectorateFaction, ProtectorateOffensive,
   EC_Expression, EC_Str,
   GameScriptLibrary, NativeScriptLibrary, GameObjectRegistry,
   GR_Main, aConst, aTranclucator, aGalaxy, aPlanet, aNormalShip, aGalaxyStruct, aShip, aPlayer, aScript, aScriptFun;
@@ -42,6 +45,12 @@ const
 
 var
   StateLock: TRTLCriticalSection;
+  HullActive: Boolean;
+  SelectedHull: Integer;
+  FireGalaxy: TGalaxy;
+  FireActive: Boolean;
+  HitIds: array[1..32] of Cardinal;
+  HitCount: Integer;
   BattleCount, DecisionCount, ResetCount, AttackCount: Integer;
   Decisions: array[0..7] of record
     StarId: Cardinal;
@@ -87,7 +96,13 @@ begin
   try
     ResetFaction;
     ResetOffensives;
+    ResetArmy;
     ResetCampaign;
+    HullActive := False;
+    SelectedHull := 0;
+    FireGalaxy := nil;
+    FireActive := False;
+    HitCount := 0;
     BadgeModule := -1;
     DropBoxes := False;
     MapActive := False;
@@ -246,6 +261,102 @@ begin
     Result := Freelancer;
 end;
 
+procedure RecordProtectorateHit(Ship: TObject);
+var
+  S: TShip;
+  I: Integer;
+begin
+  if not FireActive or not ProtectorateShip(Ship) then
+    Exit;
+  S := TShip(Ship);
+  if Pos('PlayerMerc', S.TypeNameOverrideKey) = 1 then
+    TScriptShip(S.ScriptShip).Hit := False;
+  for I := 1 to HitCount do
+    if HitIds[I] = S.Id then
+      Exit;
+  if HitCount < High(HitIds) then
+  begin
+    Inc(HitCount);
+    HitIds[HitCount] := S.Id;
+  end;
+end;
+
+procedure Fire(Args: array of TVarEC; Code: TCodeEC);
+var
+  Index: Integer;
+begin
+  Index := Args[1].GetInt;
+  case Index of
+    -2:
+    begin
+      HitCount := 0;
+      Args[0].SetInt(0);
+    end;
+    -1:
+    begin
+      FireActive := True;
+      Args[0].SetInt(2); // weapon and explosion hits
+    end;
+    0:
+      if FireGalaxy <> Galaxy then
+      begin
+        FireGalaxy := Galaxy;
+        HitCount := 0;
+        Args[0].SetInt(-1); // let the script scan hit flags saved in this galaxy
+      end
+      else
+        Args[0].SetInt(HitCount);
+  else
+    if (Index > 0) and (Index <= HitCount) then
+      Args[0].SetInt(HitIds[Index])
+    else
+      Args[0].SetInt(0);
+  end;
+end;
+
+function HullIndex(Kind: Integer): Integer;
+var
+  I: Integer;
+  Name: WideString;
+begin
+  Result := -1;
+  if not HullActive or not (Kind in [1..7]) then
+    Exit;
+  Name := 'ProtHull900' + IntToStr(Kind);
+  for I := 0 to High(HullSeriesDefinitions) do
+    if HullSeriesDefinitions[I].SystemName = Name then
+      Exit(I);
+end;
+
+function ProtectorateHullSeries: Integer;
+begin
+  Result := -2; // use the ordinary series selector
+  if HullActive and (SelectedHull <> 0) then
+    Result := HullIndex(SelectedHull);
+end;
+
+procedure HullInit(Args: array of TVarEC; Code: TCodeEC);
+begin
+  HullActive := True;
+  Args[0].SetInt(1); // TShip.SelectRandomHullSeries
+end;
+
+procedure HullKind(Args: array of TVarEC; Code: TCodeEC);
+var
+  Kind: Integer;
+begin
+  Kind := Args[1].GetInt;
+  if Kind in [101..107] then
+    Args[0].SetInt(HullIndex(Kind - 100))
+  else
+  begin
+    if not (Kind in [1..7]) then
+      Kind := 0;
+    SelectedHull := Kind;
+    Args[0].SetInt(Kind);
+  end;
+end;
+
 procedure OwnBadge(Args: array of TVarEC; Code: TCodeEC);
 begin
   if Args[1].GetInt >= 0 then
@@ -319,12 +430,6 @@ var
   I, J: Integer;
   Planet: TPlanet;
   Ship: TShip;
-
-  function InSpace(Star: TStar): Boolean;
-  begin
-    Result := (Star <> nil) and (Star.Ships.IndexOf(Ship) >= 0);
-  end;
-
 begin
   if Args[1].GetInt = 1 then
   begin
@@ -338,15 +443,8 @@ begin
         for J := 0 to Planet.Warriors.Count - 1 do
         begin
           Ship := Planet.Warriors[J];
-          if (Ship = nil) or (Ship.TypeId <> stWarrior) or Ship.InHyperspace or (Ship.LiberationGroup <> nil)
-              or (Ship.HomePlanet <> Planet) or InSpace(Ship.CurrentStar)
-              or ((Ship.CurrentPlanet <> nil) and InSpace(Ship.CurrentPlanet.CurrentStar))
-              or ((Ship.CurrentStar = Planet.CurrentStar) and (Ship.CurrentPlanet = Planet)) then
-            Continue;
-          Ship.CurrentPlanet := Planet;
-          Ship.CurrentStar := Planet.CurrentStar;
-          Ship.DockedTo := nil;
-          Inc(GhostRepairs);
+          if (Ship <> nil) and (Ship.HomePlanet = Planet) and RestoreHomeWarrior(Ship) then
+            Inc(GhostRepairs);
         end;
       end;
   end;
@@ -1113,10 +1211,8 @@ begin
   // The script binds its entire campaign API before starting a new game.
   // Only these audited signatures can be bound ahead of implementation.
   // The dispatcher rejects any attempt to invoke a deferred export.
-  Defer(LibraryPath, 'int,ProtGroupInfo,int,int');
   Defer(LibraryPath, 'int,ProtQuestsFail');
   Defer(LibraryPath, 'int,ProtRCWinBlock,int');
-  Defer(LibraryPath, 'int,ProtTruceSweep,int');
   Defer(LibraryPath, 'int,ProtShipStrength,dword');
   Defer(LibraryPath, 'int,ProtShotArm,int,int,int');
   Defer(LibraryPath, 'int,ProtShotInit');
@@ -1131,6 +1227,9 @@ begin
   Defer(LibraryPath, 'int,ProtPwChance');
   RegisterFactionImports(RanksPath, LibraryPath);
   RegisterOffensiveImports(LibraryPath);
+  RegisterNativeScriptFunction(LibraryPath, 'int,ProtHullInit', @HullInit);
+  RegisterNativeScriptFunction(LibraryPath, 'int,ProtHullKind,int', @HullKind);
+  RegisterArmyImports(LibraryPath);
   RegisterNativeScriptFunction(LibraryPath, 'int,ProtOwnBadge,int', @OwnBadge);
   RegisterNativeScriptFunction(LibraryPath, 'int,ProtDropBoxOn', @DropBoxOn);
   RegisterNativeScriptFunction(LibraryPath, 'int,ProtGhostFix,int', @GhostFix);
@@ -1143,29 +1242,18 @@ begin
   RegisterNativeScriptFunction(LibraryPath, 'int,ProtNstMode,int', @NstMode);
   RegisterNativeScriptFunction(LibraryPath, 'int,ProtStarHolders,dword', @StarHolders);
   RegisterNativeScriptFunction(LibraryPath, 'int,ProtWbAtk,int', @WbAtk);
+  RegisterNativeScriptFunction(LibraryPath, 'int,ProtFire,int', @Fire);
   RegisterCampaignImports(LibraryPath);
   Defer(LibraryPath, 'int,ProtFleetInit');
   Defer(LibraryPath, 'dword,ProtFleetPick,int,int');
   Defer(LibraryPath, 'dword,ProtFleetAdopt');
-  Defer(LibraryPath, 'int,ProtArmyPlan,int,int,int,int,int');
-  Defer(LibraryPath, 'dword,ProtArmyPlanStar,int');
-  Defer(LibraryPath, 'int,ProtArmyPlanNeed,int');
-  Defer(LibraryPath, 'int,ProtArmyPlanAdj,int,int');
-  Defer(LibraryPath, 'int,ProtArmyPlanDest,int');
-  Defer(LibraryPath, 'dword,ProtArmyPlanPlanet,int');
-  Defer(LibraryPath, 'int,ProtArmyFree,dword');
-  Defer(LibraryPath, 'dword,ProtArmyStray,int');
-  Defer(LibraryPath, 'int,ProtArmyLand,dword');
   Defer(LibraryPath, 'int,ProtRenKit,str,str,str');
-  Defer(LibraryPath, 'int,ProtFrontDist,dword');
   Defer(LibraryPath, 'dword,ProtCivStray,int');
   Defer(LibraryPath, 'dword,ProtCivGuest,int');
   Defer(LibraryPath, 'dword,ProtCivAway,dword');
   Defer(LibraryPath, 'int,ProtCivClear,dword');
   Defer(LibraryPath, 'int,ProtCivKick,dword');
   Defer(LibraryPath, 'int,ProtFleetShopDaily');
-  Defer(LibraryPath, 'int,ProtHullInit');
-  Defer(LibraryPath, 'int,ProtHullKind,int');
   Defer(LibraryPath, 'int,ProtProgOff');
   Defer(LibraryPath, 'int,ProtInvestOff,int');
   Defer(LibraryPath, 'int,ProtClanLeave');
@@ -1177,7 +1265,6 @@ begin
   Defer(LibraryPath, 'int,ProtDom,int,dword,dword');
   Defer(LibraryPath, 'int,ProtBigOwn,int');
   Defer(LibraryPath, 'int,ProtMercPick,dword,dword,int,int');
-  Defer(LibraryPath, 'int,ProtFire,int');
 end;
 
 initialization

@@ -14,7 +14,7 @@ implementation
 
 uses
   Classes, SysUtils, Math, EC_Expression, GameObjectRegistry, GameScriptLibrary, NativeScriptLibrary,
-  aGalaxy, aGalaxyStruct, aGroup, aShip;
+  aGalaxy, aGalaxyStruct, aGroup, aShip, aPlayer, GR_Main, ProtectorateNative, ProtectorateFaction;
 
 const
   // The original DLL tags the saved generation seed, without adding fields.
@@ -78,6 +78,127 @@ const
 begin
   Active := True;
   Args[0].SetInt(SuppressCoalitionAnnouncement or SeparateLastStandQuota or SeparateNormalQuota);
+end;
+
+procedure TruceSweep(Args: array of TVarEC; Code: TCodeEC);
+var
+  I, J, Total: Integer;
+  Group: TGroup;
+  Target: TStar;
+  Side: TStarFaction;
+  Ship, Player: TShip;
+  function Ours(S: TShip): Boolean;
+  begin
+    Result := (S = Player) or ProtectorateShip(S) or ((Player <> nil) and (S.PartnerShip = Player));
+  end;
+  function Opponent(S: TShip): Boolean;
+  begin
+    if Side = sfPirates then
+      Result := S.TypeId = stPirate
+    else
+      Result := (S.OwnerId in [oiMaloc..oiGaal]) and not (S.CurrentStanding in [ssPiratePassive..ssPirateMilitary]);
+    Result := Result and not Ours(S);
+  end;
+begin
+  Args[0].SetInt(-1);
+  if Galaxy = nil then
+    Exit;
+  Player := GetPlayer;
+  if Args[1].GetInt = 1 then
+    Side := sfPirates
+  else
+    Side := sfCoalition;
+  Total := 0;
+  if Galaxy.LiberationGroups <> nil then
+    for I := Galaxy.LiberationGroups.Count - 1 downto 0 do
+    begin
+      Group := Galaxy.LiberationGroups[I];
+      if Group = nil then
+        Continue;
+      Target := Group.TargetStar;
+      J := High(Group.Route);
+      if (J >= 0) and (Group.Route[J].Kind = soJump) and (Group.Route[J].Target is TStar) then
+        Target := TStar(Group.Route[J].Target);
+      if Target = nil then
+        Continue;
+      if Group.GenerationSeed = OffensiveSeed then
+      begin
+        if TerritoryContains(Target.Id) or (Target.ControlFaction <> Side) then
+          Continue;
+      end
+      else if (Args[1].GetInt <> 0) or not TerritoryContains(Target.Id) then
+        Continue;
+      Group.Disband;
+      Inc(Total, 1000);
+    end;
+  for I := 0 to Galaxy.Stars.Count - 1 do
+  begin
+    Target := Galaxy.Stars[I];
+    for J := 0 to Target.Ships.Count - 1 do
+    begin
+      Ship := Target.Ships[J];
+      if (Ship <> nil) and (Ship.EnemyShip <> nil)
+          and ((Ours(Ship) and Opponent(Ship.EnemyShip)) or (Opponent(Ship) and Ours(Ship.EnemyShip))) then
+      begin
+        Ship.EnemyShip := nil;
+        Inc(Total);
+      end;
+    end;
+  end;
+  Args[0].SetInt(Total);
+end;
+
+procedure GroupInfo(Args: array of TVarEC; Code: TCodeEC);
+var
+  I, J, Index, Field, Total, Deadline: Integer;
+  Group: TGroup;
+  First, Last: TStar;
+begin
+  Args[0].SetInt(0);
+  if (Galaxy = nil) or (Galaxy.LiberationGroups = nil) then
+    Exit;
+  Index := Args[1].GetInt;
+  Field := Args[2].GetInt;
+  Total := 0;
+  for I := 0 to Galaxy.LiberationGroups.Count - 1 do
+  begin
+    Group := Galaxy.LiberationGroups[I];
+    if (Group = nil) or (Group.GenerationSeed = OffensiveSeed) then
+      Continue;
+    if (Field <> 0) and (Total = Index) then
+    begin
+      First := nil;
+      Last := nil;
+      Deadline := 0;
+      for J := 0 to High(Group.Route) do
+        with Group.Route[J] do
+        begin
+          if (Kind = soJump) and (Target is TStar) then
+          begin
+            if First = nil then
+              First := TStar(Target);
+            Last := TStar(Target);
+          end;
+          if WaitMode = GroupWaitUntilTurn then
+            Deadline := Max(Deadline, WaitUntilTurn);
+        end;
+      if First = Last then
+        First := Group.AssemblyStar;
+      if Last = nil then
+        Last := Group.TargetStar;
+      case Field of
+        1: if Last <> nil then Args[0].SetInt(Last.Id);
+        2: if First <> nil then Args[0].SetInt(First.Id);
+        3: Args[0].SetInt(Deadline);
+        4: Args[0].SetInt(Group.Ships.Count);
+        5: Args[0].SetInt(Group.CreatedTurn);
+      end;
+      Exit;
+    end;
+    Inc(Total);
+  end;
+  if Field = 0 then
+    Args[0].SetInt(Total);
 end;
 
 procedure OffCount(Args: array of TVarEC; Code: TCodeEC);
@@ -224,6 +345,8 @@ end;
 
 procedure RegisterOffensiveImports(const Path: WideString);
 begin
+  RegisterNativeScriptFunction(Path, 'int,ProtTruceSweep,int', @TruceSweep);
+  RegisterNativeScriptFunction(Path, 'int,ProtGroupInfo,int,int', @GroupInfo);
   RegisterNativeScriptFunction(Path, 'int,ProtOffInit', @OffInit);
   RegisterNativeScriptFunction(Path, 'int,ProtOffNew,dword,dword', @OffNew);
   RegisterNativeScriptFunction(Path, 'int,ProtOffAdd,int,dword', @OffAdd);

@@ -4077,7 +4077,12 @@ begin
       if (GetPlayer = Attacker)
           or (GetPlayer = Attacker.PartnerShip)
           or ((Attacker is TTranclucator) and ((Attacker as TTranclucator).OwnerShip = GetPlayer)) then
+      begin
         TScriptShip(ScriptShip).Hit := True;
+{$IFDEF NATIVE_SHUMERCS}
+        RecordProtectorateHit(Self);
+{$ENDIF}
+      end;
   end;
   DamageValue := Damage;
   if (HitRange = -1)
@@ -5533,7 +5538,12 @@ begin
         if (GetPlayer = Self) and (SourceShip.ScriptShip <> nil) then
           TScriptShip(SourceShip.ScriptShip).HitPlayer := True;
         if (GetPlayer = SourceShip) and (ScriptShip <> nil) then
+        begin
           TScriptShip(ScriptShip).Hit := True;
+{$IFDEF NATIVE_SHUMERCS}
+          RecordProtectorateHit(Self);
+{$ENDIF}
+        end;
       end;
       if Item.ItemType = t_ArtefactBomb then
         ReactToAttack(SourceShip)
@@ -10889,6 +10899,11 @@ end;
 
 function TShip.SelectRandomHullSeries: Integer;
 begin
+{$IFDEF NATIVE_SHUMERCS}
+  Result := ProtectorateHullSeries;
+  if Result <> -2 then
+    Exit;
+{$ENDIF}
   if Self is TNormalShip then
     Result := Galaxy.SelectHullSeries(RaceToOwner(PilotRace), GetDefaultHullType, 1, 100)
   else

@@ -350,6 +350,28 @@ existing position format. Four other EXE drop sites remain unmatched.
 they are in space, in transit or in an active group. Tests cover the
 signature at both endpoints and repeated garrison reconciliation.
 
+### Garrisons, combat and treaties
+
+`ProtectorateArmy.pas` implements the eleven army imports and
+`ProtFrontDist`. A fresh plan uses the claimed systems, sorted distances
+(excluding sector 20), inhabited planet sizes, mobilization level and
+defender limits. It prioritizes empty garrisons and the front. The script
+selects transfers, updates the counts and can return a stray warrior to
+its home. The plan is scratch data, rebuilt from the galaxy.
+
+`ProtGroupInfo` reports ordinary Coalition routes separately. On peace,
+`ProtTruceSweep` disbands opposing offensives and clears mutual enemy
+references, with separate Coalition and pirate filters. It reports 1000
+per disbanded group plus the number of targets cleared. Tests cover a
+two-system plan, distance and mobilization, a direct attack and mutual
+targeting, including the effect of choosing the wrong treaty partner.
+
+`ProtFire` records distinct allied targets at the two ship hit sites.
+The initial read after load requests the script's fallback scan.
+`ProtHullInit` and `ProtHullKind` resolve the seven series by system name
+and affect random hull selection. The other shipyard and shop paths
+have not been verified against the DLL.
+
 ### Offensive groups
 
 `ProtectorateOffensive.pas` maps `ProtOffNew`, `ProtOffAdd`, `ProtOffStart`,

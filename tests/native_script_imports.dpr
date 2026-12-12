@@ -7,6 +7,7 @@ uses
   EC_BlockPar,
   EC_Buf,
   aGroup,
+  aConst,
   aRanger,
   aRuins,
   ProtectorateCampaign,
@@ -33,7 +34,7 @@ const
   CampaignPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Prot.dll';
   RanksPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Ranks.dll';
   RenovationPath = 'Mods\ShusRangers\ShuMercs\DATA\Script\ShuMercs_Renovation.dll';
-  Imports: array[0..80] of WideString = (
+  Imports: array[0..96] of WideString = (
     'ClearRank', 'CountRanks', 'SetRank', 'RemoveRank', 'RankVersion', 'FactionVersion', 'StarDays', 'DropHas', 'DropTake',
     'InitRanks', 'RankImages', 'LoadReset', 'TypeShow', 'PlanetFloor', 'WarInit', 'WarShow', 'WarBar', 'SetEmblem',
     'RenHQGuard', 'RenCanDock', 'ProtAltAdd', 'ProtAltCond', 'ProtAltOn', 'ProtAltOwn',
@@ -46,6 +47,10 @@ const
     'ProtMapInit', 'ProtTerrName', 'ProtTypeInit', 'ProtTypeSet', 'ProtTypeClear',
     'ProtStRelFix', 'ProtStarHolders', 'ProtNstMode', 'ProtWbAtk',
     'RenSab', 'RenSabOpen', 'RenWatch', 'RenReloc', 'RenSpy',
+    'ProtArmyPlanStar', 'ProtArmyPlanPlanet', 'ProtArmyPlanInfo', 'ProtArmyPlanNeed', 'ProtArmyPlanDest', 'ProtArmyPlanAdj',
+    'ProtArmyFree', 'ProtArmyLand', 'ProtArmyStray', 'ProtFire', 'ProtTruceSweep',
+    'ProtGroupInfo', 'ProtHullInit', 'ProtHullKind',
+    'ProtFrontDist', 'ProtQuestsFail',
     'RenKit', 'RenSquad', 'RenEmployer', 'ProtKill', 'ProtMapVersion', 'ProtExeOk', 'ProtArmyPlan'
   );
 
@@ -115,6 +120,7 @@ begin
     ExpectValue('ProtOffNew(Star,Star)', 0);
     ExecuteScriptText('Handle = ProtOffNew(Target,Star);', Scope);
     ExpectValue('ProtOffCount()', 1);
+    ExpectValue('ProtGroupInfo(0,0)', 0);
     Check(CoalitionGroupCount = 0, 'Offensive does not consume a Coalition group slot');
     ExpectValue('ProtOffAdd(Handle,Ship)', 1);
     ExpectValue('ProtOffAdd(Handle,Ship)', 0);
@@ -123,6 +129,15 @@ begin
     ExpectValue('ProtOffShips(2)', 1);
     Group := TGroup(Ship.LiberationGroup);
     Check((Group.Route[2].WaitUntilTurn = 507) and (Group.Route[3].Target = Target), 'Offensive route');
+    Group.GenerationSeed := 123;
+    Group.Route[2].WaitMode := GroupWaitUntilTurn;
+    ExpectValue('ProtGroupInfo(0,0)', 1);
+    ExpectValue('ProtGroupInfo(0,1)', 2);
+    ExpectValue('ProtGroupInfo(0,2)', 1);
+    ExpectValue('ProtGroupInfo(0,3)', 507);
+    ExpectValue('ProtGroupInfo(0,4)', 1);
+    Group.GenerationSeed := $50524F54;
+    Group.Route[2].WaitMode := GroupWaitAssembly;
     Group.Save(Buffer);
     Group.Disband;
     Check(Ship.LiberationGroup = nil, 'Disband clears membership');
@@ -141,7 +156,10 @@ begin
     ExpectValue('ProtOffStart(Handle,-1)', 1);
     Group := TGroup(Ship.LiberationGroup);
     Check((Group.Route[0].Target = Target) and (Group.Route[2].Kind = soJump), 'Direct attack');
-    Group.Disband;
+    Target.ControlFaction := sfCoalition;
+    ExpectValue('ProtTruceSweep(1)', 0);
+    ExpectValue('ProtTruceSweep(0)', 1000);
+    Check(Ship.LiberationGroup = nil, 'Truce releases attacking ships');
   finally
     Buffer.Free;
     Star.Ships.Clear;
@@ -383,6 +401,97 @@ begin
   end;
 end;
 
+procedure TestArmy;
+var
+  Enemy, Interior: TStar;
+  Home: TPlanet;
+begin
+  Star.Id := 51;
+  Enemy := TStar.Create;
+  Interior := TStar.Create;
+  Home := TPlanet(TPlanet.NewInstance);
+  Home.Warriors := TObjectList.Create;
+  try
+    Interior.Id := 52;
+    Enemy.Id := 53;
+    Galaxy.Stars.Add(Interior);
+    Galaxy.Stars.Add(Enemy);
+    Home.OwnerId := oiHuman;
+    Home.Radius := 61;
+    Home.CurrentStar := Interior;
+    Interior.Planets.Add(Home);
+    SetLength(Interior.StarDistances, 1);
+    Interior.StarDistances[0].Star := Enemy;
+    Interior.StarDistances[0].Distance := 50;
+    Star.Planets.Add(Planet);
+    Planet.Radius := 81;
+    SetLength(Star.StarDistances, 2);
+    Star.StarDistances[0].Star := Interior;
+    Star.StarDistances[0].Distance := 2;
+    Star.StarDistances[1].Star := Enemy;
+    Star.StarDistances[1].Distance := 10;
+    ExpectValue('ProtTerrSet("51,52")', 2);
+    ExpectValue('ProtFrontDist(Star)', 10);
+    ExpectValue('ProtArmyPlan(2,1,15,2,10)', 2);
+    ExpectValue('ProtArmyPlanStar(0) == Star', 1);
+    ExpectValue('ProtArmyPlanPlanet(0) == Planet', 1);
+    ExpectValue('ProtArmyPlanInfo(0,0)', 6);
+    ExpectValue('ProtArmyPlanInfo(0,3)', 10);
+    ExpectValue('ProtArmyPlanNeed(0)', 10);
+    ExpectValue('ProtArmyPlanNeed(1)', 1);
+    ExpectValue('ProtArmyPlanDest(1)', 0);
+    ExpectValue('ProtArmyPlanAdj(0,1)', 1);
+    ExpectValue('ProtArmyPlanNeed(0)', 9);
+    ExpectValue('ProtArmyPlan(2,0,15,2,20)', 2);
+    ExpectValue('ProtArmyPlanNeed(0)', 10);
+    ExpectValue('ProtArmyPlan(2,2,15,2,20)', 2);
+    ExpectValue('ProtArmyPlanNeed(0)', 14);
+    ExpectValue('ProtArmyFree(Ship)', 1);
+    Ship.InHyperspace := True;
+    ExpectValue('ProtArmyFree(Ship)', 0);
+    Ship.InHyperspace := False;
+    ExpectImportError('Value = ProtArmyLand(Item);', 'Invalid object handle');
+    SetLength(HullSeriesDefinitions, 3);
+    try
+      HullSeriesDefinitions[2].SystemName := 'ProtHull9001';
+      ExpectValue('ProtHullInit()', 1);
+      ExpectValue('ProtHullKind(101)', 2);
+      ExpectValue('ProtHullKind(107)', -1);
+      ExpectValue('ProtHullKind(1)', 1);
+      Check(Ship.SelectRandomHullSeries = 2, 'Ship uses Protectorate hull series');
+      ExpectValue('ProtHullKind(0)', 0);
+      Check(ProtectorateHullSeries = -2, 'Default hull series picker restored');
+    finally
+      HullSeriesDefinitions := nil;
+    end;
+    ExpectValue('ProtFire(-1)', 2);
+    ExpectValue('ProtFire(0)', -1);
+    Ship.TypeNameOverrideKey := 'PlayerMercScout';
+    TScriptShip(Ship.ScriptShip).Hit := True;
+    Ship.Id := 134;
+    RecordProtectorateHit(Ship);
+    RecordProtectorateHit(Ship);
+    ExpectValue('ProtFire(0)', 1);
+    ExpectValue('ProtFire(1)', 134);
+    Check(not TScriptShip(Ship.ScriptShip).Hit, 'No double handling of a player mercenary');
+    ExpectValue('ProtFire(-2)', 0);
+    ExpectValue('ProtFire(0)', 0);
+    ExpectValue('ProtTerrSet("")', 0);
+    ExpectValue('ProtArmyPlan(1,2,3,4,5)', 0);
+  finally
+    Ship.TypeNameOverrideKey := '';
+    Star.Planets.Clear;
+    SetLength(Star.StarDistances, 0);
+    Galaxy.Stars.Remove(Interior);
+    Galaxy.Stars.Remove(Enemy);
+    Interior.Planets.Clear;
+    Home.Warriors.Free;
+    Home.FreeInstance;
+    Interior.Free;
+    Enemy.Free;
+  end;
+end;
+
 procedure TestLootAndGarrison;
 begin
   ExpectValue('ProtOwnBadge(14)', 1);
@@ -405,6 +514,8 @@ begin
     Ship.CurrentPlanet := nil;
     Star.Ships.Add(Ship);
     ExpectValue('ProtGhostFix(1)', 0);
+    ExpectValue('ProtArmyStray(0) == Ship', 1);
+    ExpectValue('ProtArmyLand(Ship)', 0);
     Star.Ships.Clear;
     ExpectValue('ProtGhostFix(1)', 1);
     Check((Ship.CurrentPlanet = Planet) and (Ship.CurrentStar = Star), 'Missing garrison restored to home');
@@ -458,6 +569,12 @@ begin
     ExpectValue('ProtFactionRefresh()', 1);
     Check(Player.RelationToShip(Other) = 0, 'Coalition becomes hostile during war');
     Check(Player.RelationToShip(Ship) = 100, 'Protectorate is allied during war');
+    Other.OwnerId := oiHuman;
+    Other.EnemyShip := Ship;
+    Ship.EnemyShip := Other;
+    ExpectValue('ProtTruceSweep(1)', 0);
+    ExpectValue('ProtTruceSweep(0)', 2);
+    Check((Other.EnemyShip = nil) and (Ship.EnemyShip = nil), 'Truce clears mutual hostility');
     Scope.Add('Visitor', vkDword).SetDword(PtrUInt(Other));
     ExpectValue('ProtGuestSet(Visitor)', 1);
     Check(Player.RelationToShip(Other) = 100, 'Diplomatic guest');
@@ -480,6 +597,7 @@ begin
     Star.Ships.Clear;
     TestRenovation;
     TestTerritory;
+    TestArmy;
     TestLootAndGarrison;
     TestOffensive;
     TestCampaign;
@@ -629,6 +747,22 @@ begin
         + 'RenWatch = ImportedFunction("ShuMercsRenDll", "RenWatch");'
         + 'RenReloc = ImportedFunction("ShuMercsRenDll", "RenReloc");'
         + 'RenSpy = ImportedFunction("ShuMercsRenDll", "RenSpy");'
+        + 'ProtArmyPlanStar = ImportedFunction("ShuMercsHQProt", "ProtArmyPlanStar");'
+        + 'ProtArmyPlanPlanet = ImportedFunction("ShuMercsHQProt", "ProtArmyPlanPlanet");'
+        + 'ProtArmyPlanInfo = ImportedFunction("ShuMercsHQProt", "ProtArmyPlanInfo");'
+        + 'ProtArmyPlanNeed = ImportedFunction("ShuMercsHQProt", "ProtArmyPlanNeed");'
+        + 'ProtArmyPlanDest = ImportedFunction("ShuMercsHQProt", "ProtArmyPlanDest");'
+        + 'ProtArmyPlanAdj = ImportedFunction("ShuMercsHQProt", "ProtArmyPlanAdj");'
+        + 'ProtArmyFree = ImportedFunction("ShuMercsHQProt", "ProtArmyFree");'
+        + 'ProtArmyLand = ImportedFunction("ShuMercsHQProt", "ProtArmyLand");'
+        + 'ProtArmyStray = ImportedFunction("ShuMercsHQProt", "ProtArmyStray");'
+        + 'ProtFire = ImportedFunction("ShuMercsHQProt", "ProtFire");'
+        + 'ProtTruceSweep = ImportedFunction("ShuMercsHQProt", "ProtTruceSweep");'
+        + 'ProtGroupInfo = ImportedFunction("ShuMercsHQProt", "ProtGroupInfo");'
+        + 'ProtHullInit = ImportedFunction("ShuMercsHQProt", "ProtHullInit");'
+        + 'ProtHullKind = ImportedFunction("ShuMercsHQProt", "ProtHullKind");'
+        + 'ProtFrontDist = ImportedFunction("ShuMercsHQProt", "ProtFrontDist");'
+        + 'ProtQuestsFail = ImportedFunction("ShuMercsHQProt", "ProtQuestsFail");'
         + 'ProtArmyPlan = ImportedFunction("ShuMercsHQProt", "ProtArmyPlan");'
         + 'PlanetFloor = ImportedFunction("ShuMercsRenDll", "RenPlanetFloor");',
         Scope);
@@ -815,7 +949,7 @@ begin
     Check(ProtectorateBlocksCall('BABB37FE-1007-4A51-A103-DB9EBEAA4C10') and not ProtectorateBlocksCall('Other'), 'Victory messages');
     Check(ProtectorateEconomicNews and ProtectorateScore, 'News and score switches');
     ExpectImportError('Value = ImportedFunction("ShuMercsHQProt", "InvalidCampaignSignature");', 'signature argument count mismatch');
-    ExpectImportError('Value = ProtArmyPlan(1,2,3,4,5);', 'Unimplemented campaign export: ShuMercsHQProt,ProtArmyPlan');
+    ExpectImportError('Value = ProtQuestsFail();', 'Unimplemented campaign export: ShuMercsHQProt,ProtQuestsFail');
     ExpectImportError('Value = ImportedFunction("ShuMercsHQRanks", "UnknownFunction");', 'UnknownFunction');
     TestFaction;
     ResetShuMercsNative;
