@@ -2469,6 +2469,9 @@ end;
 function TShip.GetLocalizedTypeName: WideString;
 begin
 {$IFDEF NATIVE_SHUMERCS}
+  Result := ProtectorateTypeKey(Id);
+  if Result <> '' then
+    Exit(LocalizedText('ShipType.TypeName.' + Result));
   Result := RenovationPlayerTitle(Self, False);
   if Result <> '' then
     Exit;

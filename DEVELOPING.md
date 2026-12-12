@@ -267,8 +267,43 @@ bounty text, module faction labels, self-follow prevention and an HQ
 docking callback. `StarHostileFaction` reads the system's custom faction
 after validating its handle. The score badge applies to the current
 in-memory entry. The save and high-score formats are unchanged.
-`ProtKill` supports clearing the battle cache and querying counts by
-side (actions 0 and 2–4). Other actions raise an explicit error.
+
+### Territory and battle resolution
+
+In peaceful territory mode the star name uses the map key supplied by
+`ProtTerrName` only on claimed Coalition stars without a custom owner.
+The EXE uses a temporary display field. The FPC renderer reads the key
+without modifying the saved star. Only the galaxy name path is covered,
+so `ProtMapInit` reports bit 0. The two other display sites are outstanding.
+`ProtTypeSet/Clear` track up to 64 ship IDs for the KC, Head and War titles.
+Long names and short station captions consult this table.
+
+`ProtStarHolders` reports competing factions and blocking stations,
+including licensed stations and the peacetime rule from `ProtNstMode`.
+`ProtStRelFix` restores the race-based minimum toward the player on
+eligible stations in claimed systems, excluding active enemies.
+The station-construction redirect, all station aliases and future
+relation changes outside the sync call are not verified. `ProtWbAtk`
+restores and queries the 0–2 counter. Automatic targeting and counter
+changes on the EXE's attack selection path are outstanding.
+
+`ProtKill` now supports actions 0–6. The original script remains
+responsible for making a star part of the Protectorate. When the engine
+liberates a system, the decision uses the previous controlling faction,
+the player's contribution, Coalition kills, the HQ sector limit and
+station veto. Results last through the following turn. A lost pirate
+contest resets player-side kill counts and temporarily drops a competing
+custom claim when only pirates remain. The native caches are bounded
+and transient. After load the script restores the sector filter and
+territory and the engine can read saved per-ship counters. The second
+non-player field cleared by the DLL at offset `$3B0` is not mapped.
+
+`TestTerritory` drives the actual `TStar.UpdateControlFaction` with a
+Dominator-owned world and checks a liberation, an equal contribution,
+a sector mismatch, result expiry, pirate contest and reset. It also
+checks that giving up territory removes its color, the station relation
+floor, the enemy exception, and station type changes. These are engine
+scenarios using the interpreter, not a playthrough of the scripted war.
 
 ### Campaign events
 
@@ -340,14 +375,16 @@ of the Protectorate. Leave the mod files and DLL options unchanged.
    Verify that the latter still jumps to another star and resaves with
    the compatibility option both enabled and disabled.
 
-On Linux the 128-mod profile reached turn 304, reloaded the same seed
-and reached the star map and turn 306. The existing Voyager HQ save
-opened in the hangar at turn 9770. The original
-save now reaches the star map and writes TurnSave on turn 9772.
-Reloading that TurnSave triggers another path in `g_ProtOnLoad`,
-which now reaches `ProtMapInit`. Keep the original save for comparison.
-The unmodded jump and resave passed in both configurations. Android
-ARM64 was cross-compiled and packaged. Device testing is outstanding.
+Linux verification used a separate profile and the unchanged mod tree.
+The 128-mod game (seed 451382919) reached turn 304, reloaded the
+quicksave and reached the star map and turn 306. The Voyager HQ save
+(seed 1576333282, format 167) took off at turn 9770. After a restart
+the turn 9772 TurnSave loaded, and F5 produced a turn 9779 quicksave.
+A second restart loaded that save and reached turn 9792. Neither the
+original save nor the scripts needed editing. This exercises the
+`ProtReady` branch of `g_ProtOnLoad`. It does not establish late-game
+parity. The unmodded jump and resave also passed (309 to 312).
+Running profiles concurrently can produce a save-sync port warning.
 
 ## Formatting
 

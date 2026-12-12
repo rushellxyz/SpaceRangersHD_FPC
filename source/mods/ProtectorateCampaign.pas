@@ -5,9 +5,11 @@ unit ProtectorateCampaign;
 interface
 
 procedure RegisterCampaignImports(const Path: WideString);
+function ClearCampaignModes: Integer;
 procedure ResetCampaign;
 function ProtectorateSaveBadge: Boolean;
 function CoalitionAwardsBlocked(Ship: TObject): Boolean;
+function CampaignNewsEnabled: Boolean;
 function CoalitionNewsMuted: Boolean;
 function OperativeTitles: Boolean;
 
@@ -18,17 +20,24 @@ uses
   aGalaxy, aGalaxyStruct, aShip, aRanger, aScript, aPlayer, GR_Main, ShuMercsNative;
 
 var
-  SaveBadge, MuteNews, BlockAwards, OperativeMode: Boolean;
+  NewsDisabled, SaveBadge, MuteNews, BlockAwards, OperativeMode: Boolean;
   NewsHooks, OperativeHooks: Integer;
   Parameters: array[0..21] of Integer;
   ParametersQueried: array[1..2] of Boolean;
 
-procedure ResetCampaign;
+function ClearCampaignModes: Integer;
 begin
+  Result := Ord(SaveBadge) or (Ord(MuteNews or BlockAwards) shl 2) or (Ord(OperativeMode) shl 3);
   SaveBadge := False;
   MuteNews := False;
   BlockAwards := False;
   OperativeMode := False;
+end;
+
+procedure ResetCampaign;
+begin
+  ClearCampaignModes;
+  NewsDisabled := False;
   NewsHooks := 0;
   OperativeHooks := 0;
   FillChar(Parameters, SizeOf(Parameters), 0);
@@ -73,6 +82,17 @@ const
   PromotionNotice = 1;
 begin
   NewsHooks := KillAwards + QuestFailureAwards + PromotionNotice;
+  Args[0].SetInt(NewsHooks);
+end;
+
+function CampaignNewsEnabled: Boolean;
+begin
+  Result := (NewsHooks > 0) and not NewsDisabled;
+end;
+
+procedure NewsSet(Args: array of TVarEC; Code: TCodeEC);
+begin
+  NewsDisabled := Args[1].GetInt = 0;
   Args[0].SetInt(NewsHooks);
 end;
 
@@ -230,6 +250,7 @@ procedure RegisterCampaignImports(const Path: WideString);
 begin
   RegisterNativeScriptFunction(Path, 'int,ProtSaveEmblem,int', @SaveEmblem);
   RegisterNativeScriptFunction(Path, 'int,ProtNewsInit', @NewsInit);
+  RegisterNativeScriptFunction(Path, 'int,ProtNewsSet,int', @NewsSet);
   RegisterNativeScriptFunction(Path, 'int,ProtNewsMute,int', @NewsMute);
   RegisterNativeScriptFunction(Path, 'int,ProtAwardMedal', @AwardMedal);
   RegisterNativeScriptFunction(Path, 'int,ProtOpInit', @OpInit);

@@ -10,7 +10,11 @@ uses
 procedure MarkProtectorateLoot(Source: TObject; Id: Cardinal; var Origin, Destination: TPointF);
 function ProtectorateContainer(Id: Cardinal; const Position: TPointF; Weight: Integer): WideString;
 
+function ProtectorateMapColor(Star: TObject): WideString;
+function ProtectorateTypeKey(Id: Cardinal): WideString;
 procedure ConfigureProtectorate(Enabled: Boolean);
+function LostPirateContest(System: TObject): Boolean;
+procedure ProtectorateLiberation(System: TObject);
 procedure ProtectorateRecordKill(Killer, Victim: TObject);
 function ProtectorateBlocksCall(const Key: WideString): Boolean;
 function ProtectorateEconomicNews: Boolean;
@@ -30,7 +34,7 @@ uses
   Classes, SysUtils, Math, ProtectorateCampaign, ProtectorateFaction, ProtectorateOffensive,
   EC_Expression, EC_Str,
   GameScriptLibrary, NativeScriptLibrary, GameObjectRegistry,
-  GR_Main, aGalaxy, aPlanet, aNormalShip, aGalaxyStruct, aShip, aPlayer, aScript, aScriptFun;
+  GR_Main, aConst, aTranclucator, aGalaxy, aPlanet, aNormalShip, aGalaxyStruct, aShip, aPlayer, aScript, aScriptFun;
 
 const
   LibraryPath = 'Mods/ShusRangers/RiseOfTheProtectorate/DATA/Script/ShuMercsHQ_Prot.dll';
@@ -38,7 +42,15 @@ const
 
 var
   StateLock: TRTLCriticalSection;
-  BattleCount: Integer;
+  BattleCount, DecisionCount, ResetCount, AttackCount: Integer;
+  Decisions: array[0..7] of record
+    StarId: Cardinal;
+    Turn, Winner: Integer;
+  end;
+  ResetStars: array[0..3] of record
+    StarId: Cardinal;
+    Turn: Integer;
+  end;
   Battles: array[0..31] of record
     StarId: Cardinal;
     Turn: Integer;
@@ -54,7 +66,13 @@ var
   OwnGreeting, TerritoryMode: Integer;
   Territory: TStringList;
   BadgeModule, GhostRepairs: Integer;
-  DropBoxes: Boolean;
+  DropBoxes, MapActive, TypeActive, StationPeace: Boolean;
+  MapKey: WideString;
+  TypeCount, KillConstellation: Integer;
+  TypesById: array[0..63] of record
+    Id: Cardinal;
+    Kind: Integer;
+  end;
   BlockCalls, EconomicNews, PeaceWithClan, MarkScore, CatchAtHQ: Boolean;
 
 procedure ConfigureProtectorate(Enabled: Boolean);
@@ -72,6 +90,13 @@ begin
     ResetCampaign;
     BadgeModule := -1;
     DropBoxes := False;
+    MapActive := False;
+    MapKey := '';
+    TypeActive := False;
+    TypeCount := 0;
+    StationPeace := False;
+    AttackCount := 0;
+    KillConstellation := 0;
     GhostRepairs := 0;
     BountyDead := '';
     BountyAlive := '';
@@ -86,6 +111,8 @@ begin
     AltEnabled := False;
     OwnGreeting := 0;
     BattleCount := 0;
+    DecisionCount := 0;
+    ResetCount := 0;
     Territory.Clear;
     TerritoryMode := 0;
     BlockCalls := False;
@@ -576,6 +603,210 @@ begin
   end;
 end;
 
+function TerritoryContains(Id: Cardinal): Boolean;
+begin
+  Result := Territory.IndexOf(IntToStr(Id)) >= 0;
+end;
+
+procedure MapInit(Args: array of TVarEC; Code: TCodeEC);
+begin
+  MapActive := True;
+  Args[0].SetInt(1); // galaxy map name color
+end;
+
+procedure TerrName(Args: array of TVarEC; Code: TCodeEC);
+begin
+  MapKey := Copy(Args[1].GetString, 1, 63);
+  Args[0].SetInt(Length(MapKey));
+end;
+
+function ProtectorateMapColor(Star: TObject): WideString;
+begin
+  Result := TStar(Star).Status.CustomFaction;
+  if MapActive and (TerritoryMode = 1) and (Result = '') and (TStar(Star).ControlFaction = sfCoalition)
+      and TerritoryContains(TStar(Star).Id) then
+    Result := MapKey;
+end;
+
+procedure TypeInit(Args: array of TVarEC; Code: TCodeEC);
+begin
+  TypeActive := True;
+  Args[0].SetInt(2); // long ship type and short station caption
+end;
+
+procedure TypeClear(Args: array of TVarEC; Code: TCodeEC);
+begin
+  TypeCount := 0;
+  Args[0].SetInt(TypeCount);
+end;
+
+procedure TypeSet(Args: array of TVarEC; Code: TCodeEC);
+var
+  I, Kind: Integer;
+  Id: Cardinal;
+begin
+  Id := Args[1].GetInt;
+  Kind := Args[2].GetInt;
+  I := 0;
+  while (I < TypeCount) and (TypesById[I].Id <> Id) do
+    Inc(I);
+  if (Kind > 0) and (I < Length(TypesById)) then
+  begin
+    TypesById[I].Id := Id;
+    TypesById[I].Kind := Kind;
+    if I = TypeCount then
+      Inc(TypeCount);
+  end
+  else if I < TypeCount then
+  begin
+    Dec(TypeCount);
+    TypesById[I] := TypesById[TypeCount];
+  end;
+  Args[0].SetInt(TypeCount);
+end;
+
+function ProtectorateTypeKey(Id: Cardinal): WideString;
+const
+  Keys: array[1..3] of WideString = ('ProtKC', 'ProtHead', 'ProtWar');
+var
+  I: Integer;
+begin
+  Result := '';
+  if TypeActive then
+    for I := 0 to TypeCount - 1 do
+      if (TypesById[I].Id = Id) and (TypesById[I].Kind in [1..3]) then
+        Exit(Keys[TypesById[I].Kind]);
+end;
+
+procedure StRelFix(Args: array of TVarEC; Code: TCodeEC);
+var
+  I, J, Index, Minimum, Count: Integer;
+  Star: TStar;
+  Station: TShip;
+  Player: TPlayer;
+  Key: WideString;
+begin
+  Args[0].SetInt(0);
+  Player := GetPlayer;
+  if (Galaxy = nil) or (Player = nil) or (Territory.Count = 0) or not (Player.PilotRace in [oiMaloc..oiGaal]) then
+    Exit;
+  Index := Galaxy.Rangers.IndexOf(Player);
+  if Index < 0 then
+    Exit;
+  Count := 0;
+  for I := 0 to Galaxy.Stars.Count - 1 do
+  begin
+    Star := Galaxy.Stars[I];
+    if not TerritoryContains(Star.Id) then
+      Continue;
+    for J := 0 to Star.Ships.Count - 1 do
+    begin
+      Station := Star.Ships[J];
+      if not (Station.TypeId in [rstRangerCenter..rstCustomStation]) or (Station.EnemyShip = Player)
+          or (Station.RangerRelations = nil) or (Index >= Station.RangerRelations.Count)
+          or not (Station.PilotRace in [oiMaloc..oiGaal]) then
+        Continue;
+      Key := Station.TypeNameOverrideKey;
+      if not ProtectorateShip(Station) and ((Pos('MercHQ', Key) = 1) or (Pos('MB', Key) = 1)
+          or (not (Station.TypeId in [rstBusinessCenter, rstMedicalBase]) and (Key <> 'TC') and (Key <> 'TC_licensed'))) then
+        Continue;
+      Minimum := OwnerRelations[RaceToOwner(Station.PilotRace), RaceToOwner(Player.PilotRace)];
+      if PtrUInt(Station.RangerRelations[Index]) < Minimum then
+      begin
+        Station.RangerRelations[Index] := Pointer(PtrUInt(Minimum));
+        Inc(Count);
+      end;
+    end;
+  end;
+  Args[0].SetInt(Count);
+end;
+
+procedure WbAtk(Args: array of TVarEC; Code: TCodeEC);
+begin
+  if Args[1].GetInt >= 0 then
+    AttackCount := Min(2, Args[1].GetInt);
+  Args[0].SetInt(AttackCount);
+end;
+
+procedure NstMode(Args: array of TVarEC; Code: TCodeEC);
+begin
+  StationPeace := Args[1].GetInt > 0;
+  Args[0].SetInt(Ord(StationPeace));
+end;
+
+function HolderMask(Star: TStar): Integer;
+var
+  I, J: Integer;
+  Planet: TPlanet;
+  Ship: TShip;
+  Outside: Boolean;
+
+  function StandingBit: Integer;
+  begin
+    if ProtectorateShip(Ship) then
+      Exit(0);
+    case Ship.CurrentStanding of
+      ssDominator: Result := 4;
+      ssCoalitionMilitary, ssCoalitionActive: Result := 2 * Ord(Ship.TypeId <> rstBusinessCenter);
+      ssPirateActive, ssPirateMilitary: Result := 8;
+      ssCustom: Result := 16;
+    else
+      Result := 0;
+    end;
+  end;
+
+begin
+  Result := 0;
+  Outside := (TerritoryMode <> 0) and (Star.ControlFaction <> sfDominators) and not TerritoryContains(Star.Id);
+  for I := 0 to Star.Ships.Count - 1 do
+  begin
+    Ship := Star.Ships[I];
+    if (Ship = GetPlayer) or Ship.InHyperspace or (Ship.DockedTo <> nil)
+        or ((Ship is TTranclucator) and (GetPlayer <> nil) and (TTranclucator(Ship).OwnerShip = GetPlayer))
+        or ((Ship.CurrentPlanet <> nil) and (Ship.CurrentPlanet.OwnerId = oiUninhabited)) then
+      Continue;
+    if Outside and (Ship.TypeId in [rstRangerCenter..rstScienceBase, rstDominion])
+        and ((Ship.TypeNameOverrideKey = '') or (Copy(Ship.TypeNameOverrideKey, Length(Ship.TypeNameOverrideKey) - 8, 9) = '_licensed'))
+        and ((Ship.TypeId in [rstPirateBase, rstDominion]) or ((not StationPeace or (Galaxy.CoalitionDefeatedTurn <> 0))
+        and (Ship.CurrentStanding in [ssCoalitionMilitary, ssCoalitionActive]))) then
+      Result := Result or 32;
+    if Ship.TypeId <> rstPirateBase then
+      Result := Result or StandingBit
+    else if Outside then
+    begin
+      if Star.ControlFaction = sfCoalition then
+        Result := Result or 2
+      else
+        Result := Result or 8;
+    end;
+  end;
+  for I := 0 to Star.Planets.Count - 1 do
+  begin
+    Planet := Star.Planets[I];
+    if not Planet.IsCoalitionOwned or (Planet.Warriors = nil) or ProtectorateName(Planet.CustomFaction) then
+      Continue;
+    for J := 0 to Planet.Warriors.Count - 1 do
+    begin
+      Ship := Planet.Warriors[J];
+      if (Ship.CurrentStar = Star) and not Ship.InHyperspace then
+        Result := Result or StandingBit;
+    end;
+  end;
+end;
+
+procedure StarHolders(Args: array of TVarEC; Code: TCodeEC);
+var
+  Star: TStar;
+begin
+  Star := TStar(Args[1].GetDword);
+  if Star = nil then
+    Args[0].SetInt(0)
+  else if not IsLiveGameObject(Star) or not (TObject(Star) is TStar) then
+    raise EScriptImportError.Create(UnicodeString('Invalid object handle (expected TStar)'))
+  else
+    Args[0].SetInt(HolderMask(Star));
+end;
+
 procedure TerrSet(Args: array of TVarEC; Code: TCodeEC);
 var
   Text: WideString;
@@ -605,8 +836,14 @@ begin
   if Mode < 0 then
   begin
     // ProtCondSync uses the previous state mask to remove stale UI on load.
-    Mode := 2 * Ord(Territory.Count > 0);
+    Mode := 2 * Ord(Territory.Count > 0) or ClearCampaignModes;
+    KillConstellation := 0;
+    TypeCount := 0;
+    StationPeace := False;
+    AttackCount := 0;
     BattleCount := 0;
+    DecisionCount := 0;
+    ResetCount := 0;
     Territory.Clear;
     TerritoryMode := 0;
     PeaceWithClan := False;
@@ -686,49 +923,148 @@ begin
     Inc(Battles[I].Kills[Target, Side]);
 end;
 
+procedure ForgetBattle(Id: Cardinal);
+var
+  I: Integer;
+begin
+  I := FindBattle(Id);
+  if I >= 0 then
+  begin
+    Dec(BattleCount);
+    Battles[I] := Battles[BattleCount];
+  end;
+end;
+
+function KillCount(Star: TStar; Target: TStarFaction; Side: Integer): Integer;
+var
+  I: Integer;
+  Ship: TShip;
+begin
+  I := FindBattle(Star.Id);
+  if (I >= 0) and (Galaxy.CurrentTurn - Battles[I].Turn <= 40)
+      and ((Battles[I].Kills[Target, 0] or Battles[I].Kills[Target, 1] or Battles[I].Kills[Target, 2]) <> 0) then
+    Exit(Battles[I].Kills[Target, Side]);
+  // The DLL does not serialize its cache. After loading, use saved ship statistics.
+  Result := 0;
+  for I := 0 to Star.Ships.Count - 1 do
+  begin
+    Ship := Star.Ships[I];
+    if (Ship is TNormalShip) and (Ship.TypeId in [stRanger..stWarrior]) and not Ship.InHyperspace and (KillSide(Ship) = Side) then
+      Inc(Result, TNormalShip(Ship).CurrentSystemKills.ByFaction[Target]);
+  end;
+end;
+
+procedure ProtectorateLiberation(System: TObject);
+var
+  Star: TStar;
+  I, ConId: Integer;
+  Won: Boolean;
+begin
+  if (TerritoryMode <> 1) or not CampaignNewsEnabled then
+    Exit;
+  Star := TStar(System);
+  ConId := 0;
+  if Star.Constellation <> nil then
+    ConId := Star.Constellation.Id;
+  Won := (Star.Status.CustomFaction = '') and (ConId <> 20) and ((KillConstellation = 0) or (ConId = KillConstellation))
+      and (KillCount(Star, Star.ControlFaction, 0) > KillCount(Star, Star.ControlFaction, 1)) and ((HolderMask(Star) and 32) = 0);
+  ForgetBattle(Star.Id);
+  I := 0;
+  while (I < DecisionCount) and (Decisions[I].StarId <> Star.Id) do
+    Inc(I);
+  if I = Length(Decisions) then
+  begin
+    Move(Decisions[1], Decisions[0], High(Decisions) * SizeOf(Decisions[0]));
+    Dec(I);
+  end
+  else if I = DecisionCount then
+    Inc(DecisionCount);
+  Decisions[I].StarId := Star.Id;
+  Decisions[I].Turn := Galaxy.CurrentTurn;
+  Decisions[I].Winner := Ord(Won);
+end;
+
+function LostPirateContest(System: TObject): Boolean;
+var
+  I: Integer;
+  Star: TStar;
+begin
+  Star := TStar(System);
+  for I := 0 to ResetCount - 1 do
+    if (Star.Id = ResetStars[I].StarId) and (Galaxy.CurrentTurn - ResetStars[I].Turn in [0, 1]) then
+      Exit((HolderMask(Star) and 30) = 8);
+  Result := False;
+end;
+
+procedure ClearSystemKills(Star: TStar);
+var
+  I: Integer;
+  Ship: TShip;
+begin
+  ForgetBattle(Star.Id);
+  I := 0;
+  while (I < ResetCount) and (ResetStars[I].StarId <> Star.Id) do
+    Inc(I);
+  if I = Length(ResetStars) then
+  begin
+    Move(ResetStars[1], ResetStars[0], High(ResetStars) * SizeOf(ResetStars[0]));
+    Dec(I);
+  end
+  else if I = ResetCount then
+    Inc(ResetCount);
+  ResetStars[I].StarId := Star.Id;
+  ResetStars[I].Turn := Galaxy.CurrentTurn;
+  for I := 0 to Star.Ships.Count - 1 do
+  begin
+    Ship := Star.Ships[I];
+    if (Ship is TNormalShip) and (Ship.TypeId in [stRanger..stWarrior]) and (KillSide(Ship) = 0) then
+      FillChar(TNormalShip(Ship).CurrentSystemKills, SizeOf(TSystemKillCounts), 0);
+  end;
+end;
+
 procedure Kill(Args: array of TVarEC; Code: TCodeEC);
 var
   Star: TStar;
-  Ship: TShip;
-  Action, I, Side, Total: Integer;
-  Target: TStarFaction;
+  Action, I: Integer;
 begin
   Action := Args[1].GetInt;
   if Action = 0 then
   begin
     BattleCount := 0;
+    DecisionCount := 0;
+    ResetCount := 0;
+    KillConstellation := 0;
     Args[0].SetInt(1);
     Exit;
   end;
-  if (Action < 2) or (Action > 4) then
+  if Action = 5 then
+  begin
+    KillConstellation := Args[3].GetInt;
+    Args[0].SetInt(KillConstellation);
+    Exit;
+  end;
+  if not (Action in [1..4, 6]) then
     raise EScriptImportError.Create('Unsupported ProtKill action ' + UnicodeString(IntToStr(Action)));
   Star := TStar(Args[2].GetDword);
-  if (Star = nil) or not (Args[3].GetInt in [0..2]) then
-  begin
-    Args[0].SetInt(0);
+  Args[0].SetInt(-Ord(Action = 1));
+  if Star = nil then
     Exit;
-  end;
   if not IsLiveGameObject(Star) or not (TObject(Star) is TStar) then
     raise EScriptImportError.Create(UnicodeString('Invalid object handle (expected TStar)'));
-  Target := TStarFaction(Args[3].GetInt);
-  Side := Action - 2;
-  I := FindBattle(Star.Id);
-  if (I >= 0) and (Galaxy.CurrentTurn - Battles[I].Turn <= 40)
-      and ((Battles[I].Kills[Target, 0] or Battles[I].Kills[Target, 1] or Battles[I].Kills[Target, 2]) <> 0) then
-  begin
-    Args[0].SetInt(Battles[I].Kills[Target, Side]);
-    Exit;
+  case Action of
+    1:
+      for I := 0 to DecisionCount - 1 do
+        if (Decisions[I].StarId = Star.Id) and (Galaxy.CurrentTurn - Decisions[I].Turn in [0, 1]) then
+          Args[0].SetInt(Decisions[I].Winner);
+    2..4:
+      if Args[3].GetInt in [0..2] then
+        Args[0].SetInt(KillCount(Star, TStarFaction(Args[3].GetInt), Action - 2));
+    6:
+    begin
+      ClearSystemKills(Star);
+      Args[0].SetInt(1);
+    end;
   end;
-  // The native cache is not serialized. Fall back to the ship statistics
-  // already present in the save when the script resets it after loading.
-  Total := 0;
-  for I := 0 to Star.Ships.Count - 1 do
-  begin
-    Ship := Star.Ships[I];
-    if (Ship is TNormalShip) and (Ship.TypeId in [stRanger..stWarrior]) and not Ship.InHyperspace and (KillSide(Ship) = Side) then
-      Inc(Total, TNormalShip(Ship).CurrentSystemKills.ByFaction[Target]);
-  end;
-  Args[0].SetInt(Total);
 end;
 
 procedure MapVersion(Args: array of TVarEC; Code: TCodeEC);
@@ -778,7 +1114,6 @@ begin
   // Only these audited signatures can be bound ahead of implementation.
   // The dispatcher rejects any attempt to invoke a deferred export.
   Defer(LibraryPath, 'int,ProtGroupInfo,int,int');
-  Defer(LibraryPath, 'int,ProtMapInit');
   Defer(LibraryPath, 'int,ProtQuestsFail');
   Defer(LibraryPath, 'int,ProtRCWinBlock,int');
   Defer(LibraryPath, 'int,ProtTruceSweep,int');
@@ -794,16 +1129,21 @@ begin
   Defer(LibraryPath, 'int,ProtPwUnits,int');
   Defer(LibraryPath, 'int,ProtPwRatio,dword,dword');
   Defer(LibraryPath, 'int,ProtPwChance');
-  Defer(LibraryPath, 'int,ProtTerrName,str');
-  Defer(LibraryPath, 'int,ProtTypeClear');
   RegisterFactionImports(RanksPath, LibraryPath);
   RegisterOffensiveImports(LibraryPath);
   RegisterNativeScriptFunction(LibraryPath, 'int,ProtOwnBadge,int', @OwnBadge);
   RegisterNativeScriptFunction(LibraryPath, 'int,ProtDropBoxOn', @DropBoxOn);
   RegisterNativeScriptFunction(LibraryPath, 'int,ProtGhostFix,int', @GhostFix);
+  RegisterNativeScriptFunction(LibraryPath, 'int,ProtMapInit', @MapInit);
+  RegisterNativeScriptFunction(LibraryPath, 'int,ProtTerrName,str', @TerrName);
+  RegisterNativeScriptFunction(LibraryPath, 'int,ProtTypeInit', @TypeInit);
+  RegisterNativeScriptFunction(LibraryPath, 'int,ProtTypeClear', @TypeClear);
+  RegisterNativeScriptFunction(LibraryPath, 'int,ProtTypeSet,int,int', @TypeSet);
+  RegisterNativeScriptFunction(LibraryPath, 'int,ProtStRelFix', @StRelFix);
+  RegisterNativeScriptFunction(LibraryPath, 'int,ProtNstMode,int', @NstMode);
+  RegisterNativeScriptFunction(LibraryPath, 'int,ProtStarHolders,dword', @StarHolders);
+  RegisterNativeScriptFunction(LibraryPath, 'int,ProtWbAtk,int', @WbAtk);
   RegisterCampaignImports(LibraryPath);
-  Defer(LibraryPath, 'int,ProtTypeInit');
-  Defer(LibraryPath, 'int,ProtTypeSet,int,int');
   Defer(LibraryPath, 'int,ProtFleetInit');
   Defer(LibraryPath, 'dword,ProtFleetPick,int,int');
   Defer(LibraryPath, 'dword,ProtFleetAdopt');
@@ -834,12 +1174,8 @@ begin
   Defer(LibraryPath, 'int,ProtSpaceWin');
   Defer(LibraryPath, 'int,ProtKellerMortal,int');
   Defer(LibraryPath, 'int,ProtCamo,dword,int');
-  Defer(LibraryPath, 'int,ProtStRelFix');
   Defer(LibraryPath, 'int,ProtDom,int,dword,dword');
-  Defer(LibraryPath, 'int,ProtWbAtk,int');
-  Defer(LibraryPath, 'int,ProtNstMode,int');
   Defer(LibraryPath, 'int,ProtBigOwn,int');
-  Defer(LibraryPath, 'int,ProtStarHolders,dword');
   Defer(LibraryPath, 'int,ProtMercPick,dword,dword,int,int');
   Defer(LibraryPath, 'int,ProtFire,int');
 end;

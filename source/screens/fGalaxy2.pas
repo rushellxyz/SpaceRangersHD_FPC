@@ -113,6 +113,9 @@ procedure CaptureGalaxyPreview(ParentLoop: TMessageLoopGI);
 implementation
 
 uses
+{$IFDEF NATIVE_SHUMERCS}
+  ProtectorateNative,
+{$ENDIF}
   GameDiagnostics,
   GI_GI,
   ThreadCalc,
@@ -464,8 +467,13 @@ begin
           Break;
       end;
       Text := Star.Name;
-      if Star.Status.CustomFaction <> '' then
-        ColoredName := WrapTextInColor(Text, LookupNamedColorTag(Star.Status.CustomFaction))
+{$IFDEF NATIVE_SHUMERCS}
+      CustomFaction := ProtectorateMapColor(Star);
+{$ELSE}
+      CustomFaction := Star.Status.CustomFaction;
+{$ENDIF}
+      if CustomFaction <> '' then
+        ColoredName := WrapTextInColor(Text, LookupNamedColorTag(CustomFaction))
       else
       begin
         ColoredName := '';

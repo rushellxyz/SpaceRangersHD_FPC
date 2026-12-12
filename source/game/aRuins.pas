@@ -242,6 +242,9 @@ implementation
 
 uses
 {$IFDEF NATIVE_SHUMERCS}
+  ProtectorateNative,
+{$ENDIF}
+{$IFDEF NATIVE_SHUMERCS}
   ShuMercsNative,
 {$ENDIF}
   GameDiagnostics,
@@ -964,6 +967,11 @@ end;
 
 function TRuins.GetColoredFullName(const ColorTag: WideString): WideString;
 begin
+{$IFDEF NATIVE_SHUMERCS}
+  Result := ProtectorateTypeKey(Id);
+  if Result <> '' then
+    Exit(LocalizedText('ShipType.TypeName.' + Result + 'Small') + ' ' + WrapTextInColor(Name, ColorTag));
+{$ENDIF}
   if TypeNameOverrideKey = '' then
     Result := LocalizedText('ShipType.TypeName.' + GetTypeNameKey + 'Small') + ' ' + WrapTextInColor(Name, ColorTag)
   else

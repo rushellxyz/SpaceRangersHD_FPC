@@ -804,6 +804,7 @@ uses
 {$ENDIF}
 {$IFDEF NATIVE_SHUMERCS}
   ShuMercsNative,
+  ProtectorateNative,
   ProtectorateFaction,
   ProtectorateOffensive,
 {$ENDIF}
@@ -11611,6 +11612,10 @@ begin
     else
       PiratesPresent := False;
   end;
+{$IFDEF NATIVE_SHUMERCS}
+  if CustomPresent and PiratesPresent and not CoalitionPresent and not DominatorsPresent and LostPirateContest(Self) then
+    CustomPresent := False;
+{$ENDIF}
 end;
 
 procedure TStar.UpdateControlFaction;
@@ -11922,6 +11927,9 @@ begin
     end;
     if CoalitionCaptured then
     begin
+{$IFDEF NATIVE_SHUMERCS}
+      ProtectorateLiberation(Self);
+{$ENDIF}
       RecordFactionDefeat(ControlFaction);
       PreviousControlFaction := ControlFaction;
       ControlFaction := sfCoalition;

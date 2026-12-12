@@ -32,7 +32,7 @@ const
   CampaignPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Prot.dll';
   RanksPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Ranks.dll';
   RenovationPath = 'Mods\ShusRangers\ShuMercs\DATA\Script\ShuMercs_Renovation.dll';
-  Imports: array[0..66] of WideString = (
+  Imports: array[0..75] of WideString = (
     'ClearRank', 'CountRanks', 'SetRank', 'RemoveRank', 'RankVersion', 'FactionVersion', 'StarDays', 'DropHas', 'DropTake',
     'InitRanks', 'RankImages', 'LoadReset', 'TypeShow', 'PlanetFloor', 'WarInit', 'WarShow', 'WarBar', 'SetEmblem',
     'RenHQGuard', 'RenCanDock', 'ProtAltAdd', 'ProtAltCond', 'ProtAltOn', 'ProtAltOwn',
@@ -42,6 +42,8 @@ const
     'ProtOffInit', 'ProtOffNew', 'ProtOffAdd', 'ProtOffStart', 'ProtOffShips', 'ProtOffCount',
     'ProtNewsInit', 'ProtNewsMute', 'ProtOpInit', 'ProtOpMode', 'ProtOpParam', 'ProtOpEminent', 'ProtOpTitlePick', 'ProtSaveEmblem',
     'ProtOwnBadge', 'ProtDropBoxOn', 'ProtGhostFix',
+    'ProtMapInit', 'ProtTerrName', 'ProtTypeInit', 'ProtTypeSet', 'ProtTypeClear',
+    'ProtStRelFix', 'ProtStarHolders', 'ProtNstMode', 'ProtWbAtk',
     'RenKit', 'RenSquad', 'RenEmployer', 'ProtKill', 'ProtMapVersion', 'ProtExeOk', 'ProtArmyPlan'
   );
 
@@ -195,6 +197,117 @@ begin
   end;
 end;
 
+procedure TestTerritory;
+var
+  Station, Victim: TShip;
+  Party, Coalition, Dominators, Pirates, Custom: Boolean;
+begin
+  Galaxy.Rangers := TList.Create;
+  Galaxy.Rangers.Add(Player);
+  Galaxy.Scripts := TList.Create;
+  Star.Constellation := TConstellation(TConstellation.NewInstance);
+  Star.Constellation.Id := 5;
+  Star.Id := 501;
+  Planet.Warriors := TObjectList.Create;
+  Star.Planets.Add(Planet);
+  Station := TShip(TShip.NewInstance);
+  Victim := TShip(TShip.NewInstance);
+  Station.RangerRelations := TList.Create;
+  try
+    ExpectValue('ProtMapInit()', 1);
+    ExpectValue('ProtTerrName("MapProtectorate")', 15);
+    ExpectValue('ProtTerrSet("501")', 1);
+    ExpectValue('ProtTerrMode(1)', 1);
+    Star.ControlFaction := sfCoalition;
+    Check((ProtectorateMapColor(Star) = 'MapProtectorate') and (Star.Status.CustomFaction = ''), 'Map override only');
+    ExpectValue('ProtTypeInit()', 2);
+    ExpectValue('ProtTypeSet(41,1)', 1);
+    Check(ProtectorateTypeKey(41) = 'ProtKC', 'Command center');
+    ExpectValue('ProtTypeSet(41,2)', 1);
+    Check(ProtectorateTypeKey(41) = 'ProtHead', 'HQ replaces command center');
+    ExpectValue('ProtTypeClear()', 0);
+    Check(ProtectorateTypeKey(41) = '', 'Station type removed');
+    Player.PilotRace := oiHuman;
+    Station.PilotRace := oiHuman;
+    Station.CurrentStar := Star;
+    Station.TypeId := rstMedicalBase;
+    Station.CurrentStanding := ssCoalitionMilitary;
+    Station.RangerRelations.Add(nil);
+    Star.Ships.Add(Station);
+    Station.EnemyShip := Player;
+    ExpectValue('ProtStRelFix()', 0);
+    Station.EnemyShip := nil;
+    ExpectValue('ProtStRelFix()', 1);
+    Check(PtrUInt(Station.RangerRelations[0]) = 100, 'Station/player race baseline');
+    ExpectValue('ProtStRelFix()', 0);
+    ExpectValue('ProtTerrSet("")', 0);
+    Check(ProtectorateMapColor(Star) = '', 'Territory lost');
+    Station.TypeId := rstMilitaryBase;
+    ExpectValue('ProtNstMode(0)', 0);
+    ExpectValue('ProtStarHolders(Star)', 34);
+    ExpectValue('ProtNstMode(1)', 1);
+    ExpectValue('ProtStarHolders(Star)', 2);
+    ExpectValue('ProtWbAtk(10)', 2);
+    ExpectValue('ProtWbAtk(-1)', 2);
+    Station.TypeId := stWarrior;
+    ExpectValue('ProtMercKill(1)', 3);
+    ExpectValue('ProtNewsInit()', 3);
+    Victim.TypeId := stKling;
+    Victim.CurrentStar := Star;
+    Victim.CurrentStanding := ssDominator;
+    Galaxy.CurrentTurn := 101;
+    Planet.RaceId := oiHuman;
+    Star.ControlFaction := sfDominators;
+    Planet.OwnerId := oiDominator;
+    ExpectValue('ProtKill(5,0,5)', 5);
+    ProtectorateRecordKill(Player, Victim);
+    ExpectValue('ProtKill(2,Star,1)', 1);
+    Star.UpdateControlFaction;
+    Check((Star.ControlFaction = sfCoalition) and (Planet.OwnerId = oiHuman), 'Liberated system');
+    ExpectValue('ProtKill(1,Star,0)', 1);
+    Inc(Galaxy.CurrentTurn);
+    ExpectValue('ProtKill(1,Star,0)', 1);
+    Inc(Galaxy.CurrentTurn);
+    ExpectValue('ProtKill(1,Star,0)', -1);
+    Star.ControlFaction := sfDominators;
+    ProtectorateRecordKill(Player, Victim);
+    ProtectorateRecordKill(Station, Victim);
+    Star.UpdateControlFaction;
+    ExpectValue('ProtKill(1,Star,0)', 0);
+    ExpectValue('ProtKill(5,0,4)', 4);
+    Star.ControlFaction := sfDominators;
+    ProtectorateRecordKill(Player, Victim);
+    Star.UpdateControlFaction;
+    ExpectValue('ProtKill(1,Star,0)', 0);
+    Star.Ships.Add(Player);
+    Player.CurrentSystemKills.Dominator := 8;
+    ExpectValue('ProtKill(2,Star,1)', 8);
+    ExpectValue('ProtKill(6,Star,0)', 1);
+    ExpectValue('ProtKill(2,Star,1)', 0);
+    Star.Ships.Remove(Player);
+    Station.CurrentStanding := ssPirateMilitary;
+    Star.Ships.Add(Ship);
+    Star.GetControlPresence(Party, Coalition, Dominators, Pirates, Custom);
+    Check(Pirates and not Custom, 'Pirate claim wins the contest');
+    Inc(Galaxy.CurrentTurn, 2);
+    Star.GetControlPresence(Party, Coalition, Dominators, Pirates, Custom);
+    Check(Pirates and Custom, 'Temporary contest decision expired');
+    ExpectValue('ProtKill(0,0,0)', 1);
+    ExpectValue('ProtKill(1,Star,0)', -1);
+  finally
+    Star.Ships.Clear;
+    Star.Planets.Clear;
+    FreeAndNil(Planet.Warriors);
+    Star.Constellation.FreeInstance;
+    Star.Constellation := nil;
+    Station.RangerRelations.Free;
+    Station.FreeInstance;
+    Victim.FreeInstance;
+    FreeAndNil(Galaxy.Scripts);
+    FreeAndNil(Galaxy.Rangers);
+  end;
+end;
+
 procedure TestLootAndGarrison;
 begin
   ExpectValue('ProtOwnBadge(14)', 1);
@@ -290,6 +403,7 @@ begin
     ExpectValue('ProtFactionWar()', 0);
     ExpectImportError('Value = ProtStarCount(Item);', 'Invalid object handle');
     Star.Ships.Clear;
+    TestTerritory;
     TestLootAndGarrison;
     TestOffensive;
     TestCampaign;
@@ -425,6 +539,15 @@ begin
         + 'ProtOwnBadge = ImportedFunction("ShuMercsHQProt", "ProtOwnBadge");'
         + 'ProtDropBoxOn = ImportedFunction("ShuMercsHQProt", "ProtDropBoxOn");'
         + 'ProtGhostFix = ImportedFunction("ShuMercsHQProt", "ProtGhostFix");'
+        + 'ProtMapInit = ImportedFunction("ShuMercsHQProt", "ProtMapInit");'
+        + 'ProtTerrName = ImportedFunction("ShuMercsHQProt", "ProtTerrName");'
+        + 'ProtTypeInit = ImportedFunction("ShuMercsHQProt", "ProtTypeInit");'
+        + 'ProtTypeSet = ImportedFunction("ShuMercsHQProt", "ProtTypeSet");'
+        + 'ProtTypeClear = ImportedFunction("ShuMercsHQProt", "ProtTypeClear");'
+        + 'ProtStRelFix = ImportedFunction("ShuMercsHQProt", "ProtStRelFix");'
+        + 'ProtStarHolders = ImportedFunction("ShuMercsHQProt", "ProtStarHolders");'
+        + 'ProtNstMode = ImportedFunction("ShuMercsHQProt", "ProtNstMode");'
+        + 'ProtWbAtk = ImportedFunction("ShuMercsHQProt", "ProtWbAtk");'
         + 'ProtArmyPlan = ImportedFunction("ShuMercsHQProt", "ProtArmyPlan");'
         + 'PlanetFloor = ImportedFunction("ShuMercsRenDll", "RenPlanetFloor");',
         Scope);
@@ -566,7 +689,7 @@ begin
     ExpectValue('ProtExeOk()', -1);
     ExpectValue('ProtKill(0,0,0)', 1);
     ExpectValue('ProtKill(2,Star,0)', 0);
-    ExpectImportError('Value = ProtKill(1,0,0);', 'Unsupported ProtKill action');
+    ExpectImportError('Value = ProtKill(99,0,0);', 'Unsupported ProtKill action');
     ExpectImportError('Value = ProtKill(2,Item,0);', 'Invalid object handle');
     Bounty.TypeName := 'ShuMercs_HeadBountyInfo';
     Bounty.Data[1] := 100;
