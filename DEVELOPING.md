@@ -270,6 +270,23 @@ in-memory entry. The save and high-score formats are unchanged.
 `ProtKill` supports clearing the battle cache and querying counts by
 side (actions 0 and 2–4). Other actions raise an explicit error.
 
+### Campaign events
+
+`ProtectorateCampaign.pas` applies the news and award bits separately.
+The current filters cover promotion notices, kill awards and failed quests.
+The mode for operatives protects the three career titles from normal
+replacement. The mod can assign an eminent operative, compare packed
+script counters against a threshold and lead, and promote operatives.
+The save manager and header use the Protectorate race key while the
+save emblem is active. State is rebuilt by mod callbacks on load.
+
+These are partial implementations. The counts from news and title
+initialization reflect the covered FPC sites. Other news, rewards and
+operative AI sites in the EXE have not been matched. `ProtOpParam`
+tracks the two probes and stores the 22 values, but their downstream
+uses in the AI are outstanding. The tests exercise agent selection and
+replacement, reward filters, the emblem toggle and the probes.
+
 ### Offensive groups
 
 `ProtectorateOffensive.pas` maps `ProtOffNew`, `ProtOffAdd`, `ProtOffStart`,
@@ -316,9 +333,10 @@ of the Protectorate. Leave the mod files and DLL options unchanged.
 
 On Linux the 128-mod profile reached turn 304, reloaded the same seed
 and reached the star map and turn 306. The existing Voyager HQ save
-opened in the hangar at turn 9770. Taking off from that save exposed
-a call to `ProtDaily → ProtFactionSync → ProtFactionInit`. With faction
-support and offensive orders the next call reached `ProtNewsInit`.
+opened in the hangar at turn 9770. The original
+save now reaches the star map and writes TurnSave on turn 9772.
+Reloading that TurnSave triggers another path in `g_ProtOnLoad`,
+starting with `ProtOwnBadge`. Keep the original save for comparison.
 The unmodded jump and resave passed in both configurations. Android
 ARM64 was cross-compiled and packaged. Device testing is outstanding.
 

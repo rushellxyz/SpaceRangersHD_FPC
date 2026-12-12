@@ -4,6 +4,7 @@ unit ShuMercsNative;
 
 interface
 
+function AssignProtectorateRank(ShipId, Rank: Integer): Boolean;
 function RenovationOwnership(Flag: Byte): WideString;
 function RenovationKitStorage(Flag: Byte; Location: TObject): Boolean;
 function RenovationShipLabel(Ship: TObject): WideString;
@@ -257,30 +258,31 @@ begin
   Result := InterlockedCompareExchange(WarBarProgress, -1, -1);
 end;
 
-procedure RankSet(Args: array of TVarEC; Code: TCodeEC);
+function AssignProtectorateRank(ShipId, Rank: Integer): Boolean;
 var
-  ShipId, Index: Integer;
+  Index: Integer;
 begin
   EnterCriticalSection(StateLock);
   try
-    ShipId := Args[1].GetInt;
     Index := FindRank(ShipId);
     if Index < 0 then
     begin
       if RankCount = Length(Ranks) then
-      begin
-        Args[0].SetInt(0);
-        Exit;
-      end;
+        Exit(False);
       Index := RankCount;
       Ranks[Index].ShipId := ShipId;
       Inc(RankCount);
     end;
-    Ranks[Index].Rank := EnsureRange(Args[2].GetInt, 0, 8);
-    Args[0].SetInt(1);
+    Ranks[Index].Rank := EnsureRange(Rank, 0, 8);
+    Result := True;
   finally
     LeaveCriticalSection(StateLock);
   end;
+end;
+
+procedure RankSet(Args: array of TVarEC; Code: TCodeEC);
+begin
+  Args[0].SetInt(Ord(AssignProtectorateRank(Args[1].GetInt, Args[2].GetInt)));
 end;
 
 procedure RankRemove(Args: array of TVarEC; Code: TCodeEC);

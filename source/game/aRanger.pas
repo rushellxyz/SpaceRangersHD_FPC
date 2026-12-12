@@ -213,6 +213,9 @@ implementation
 
 uses
 {$IFDEF NATIVE_SHUMERCS}
+  ProtectorateCampaign,
+{$ENDIF}
+{$IFDEF NATIVE_SHUMERCS}
   ShuMercsNative,
 {$ENDIF}
   GameDiagnostics,
@@ -1486,6 +1489,9 @@ begin
     Delta := Delta div 2;
     IncreaseRangerCareerAxis(CareerStatus[rcTrader], CareerStatus[rcPirate], CareerStatus[rcWarrior], Delta);
     if (Galaxy.EminentCareerShips[rcTrader] <> Self)
+{$IFDEF NATIVE_SHUMERCS}
+        and not OperativeTitles
+{$ENDIF}
         and (PlaceInRating < Galaxy.Rangers.Count div 2)
         and (Galaxy.CoalitionDefeatedTurn = 0)
         and not ExcludedFromRating then
@@ -1534,6 +1540,9 @@ begin
     Delta := Delta div 2;
     IncreaseRangerCareerAxis(CareerStatus[rcPirate], CareerStatus[rcTrader], CareerStatus[rcWarrior], Delta);
     if (Galaxy.EminentCareerShips[rcPirate] <> Self)
+{$IFDEF NATIVE_SHUMERCS}
+        and not OperativeTitles
+{$ENDIF}
         and (PlaceInRating < Galaxy.Rangers.Count div 2)
         and (Galaxy.CoalitionDefeatedTurn = 0)
         and not ExcludedFromRating then
@@ -1582,6 +1591,9 @@ begin
     Delta := Delta div 2;
     IncreaseRangerCareerAxis(CareerStatus[rcWarrior], CareerStatus[rcTrader], CareerStatus[rcPirate], Delta);
     if (Galaxy.EminentCareerShips[rcWarrior] <> Self)
+{$IFDEF NATIVE_SHUMERCS}
+        and not OperativeTitles
+{$ENDIF}
         and (PlaceInRating < Galaxy.Rangers.Count div 2)
         and (Galaxy.CoalitionDefeatedTurn = 0)
         and not ExcludedFromRating then
@@ -4234,6 +4246,10 @@ var
     I, Threshold, Award: Integer;
     Text: WideString;
   begin
+{$IFDEF NATIVE_SHUMERCS}
+    if CoalitionAwardsBlocked(Self) then
+      Exit;
+{$ENDIF}
     Threshold := InitialThreshold;
     for I := 1 to 10 do
     begin
@@ -4245,7 +4261,11 @@ var
         if Award <> AwardNotFound then
         begin
           AddAward(Award);
-          if GetPlayer = Self then
+          if (GetPlayer = Self)
+{$IFDEF NATIVE_SHUMERCS}
+              and not CoalitionNewsMuted
+{$ENDIF}
+              then
           begin
             Text := PickLocalizedTextVariant('GalaxyNews.BadReward.FailQuest', Seed + Cardinal(Galaxy.CurrentTurn div 10));
             ReplaceTextToken(Text, '<Reward>', GetAwardInfo(Award).Name, TextHighlightColorTag);

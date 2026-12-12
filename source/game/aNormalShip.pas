@@ -85,6 +85,9 @@ implementation
 
 uses
 {$IFDEF NATIVE_SHUMERCS}
+  ProtectorateCampaign,
+{$ENDIF}
+{$IFDEF NATIVE_SHUMERCS}
   ProtectorateNative,
   ShuMercsNative,
 {$ENDIF}
@@ -1373,6 +1376,10 @@ procedure TNormalShip.CheckKillCountAwards(Victim: TShip);
   begin
     if (Galaxy.CoalitionDefeatedTurn > 0) or (Count = High(Word)) then
       Exit;
+{$IFDEF NATIVE_SHUMERCS}
+    if CoalitionAwardsBlocked(Self) then
+      Exit;
+{$ENDIF}
     Threshold := InitialThreshold;
     I := 1;
     repeat
@@ -1384,7 +1391,11 @@ procedure TNormalShip.CheckKillCountAwards(Victim: TShip);
         if Award <> AwardNotFound then
         begin
           AddAward(Byte(Award));
-          if GetPlayer = Self then
+          if (GetPlayer = Self)
+{$IFDEF NATIVE_SHUMERCS}
+              and not CoalitionNewsMuted
+{$ENDIF}
+              then
           begin
             ShipTypeName := ShipTypeNames[VictimType].Name;
             Text := PickLocalizedTextVariant('GalaxyNews.BadReward.Kill' + ShipTypeName, Seed + Cardinal(Galaxy.CurrentTurn div 10));
@@ -1557,7 +1568,11 @@ var
 begin
   Needed := GetRankPointsToNextRank;
   Inc(RankPoints, Min(Amount, Needed));
-  if (Needed > 0) and (GetPlayer = Self) and GetPlayer.CanPromoteRank and (Galaxy.CoalitionDefeatedTurn = 0) then
+  if (Needed > 0) and (GetPlayer = Self) and GetPlayer.CanPromoteRank and (Galaxy.CoalitionDefeatedTurn = 0)
+{$IFDEF NATIVE_SHUMERCS}
+      and not CoalitionNewsMuted
+{$ENDIF}
+      then
     AddOrUpdatePlayerBubble(
         pmGalaxyNews,
         Galaxy.CurrentTurn,

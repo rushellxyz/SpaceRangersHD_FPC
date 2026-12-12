@@ -64,6 +64,9 @@ procedure FinalizeSaveWriter(RaiseOnFailure: Boolean = True);
 implementation
 
 uses
+{$IFDEF NATIVE_SHUMERCS}
+  ProtectorateCampaign,
+{$ENDIF}
   aPlanet,
   GameEvents,
   GameDiagnostics,
@@ -278,6 +281,11 @@ begin
       Header.AddWideStringZ(IntToStr(Galaxy.CurrentTurn));
       Header.AddWideStringZ(IntToStr(GetPlayer.Money));
       Header.AddWideStringZ(GetPlayer.Name);
+{$IFDEF NATIVE_SHUMERCS}
+      if ProtectorateSaveBadge then
+        Header.AddWideStringZ('Protectorate')
+      else
+{$ENDIF}
       if GetPlayer.OwnerId = oiPirate then
         Header.AddWideStringZ(OwnerInfo[oiPirate].InternalName + OwnerInfo[RaceToOwner(GetPlayer.PilotRace)].InternalName)
       else

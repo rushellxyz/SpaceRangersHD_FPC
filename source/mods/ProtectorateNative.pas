@@ -21,7 +21,7 @@ function ProtectorateTextKey(const Key: WideString): WideString;
 implementation
 
 uses
-  Classes, SysUtils, Math, ProtectorateFaction, ProtectorateOffensive,
+  Classes, SysUtils, Math, ProtectorateCampaign, ProtectorateFaction, ProtectorateOffensive,
   EC_Expression, EC_Str,
   GameScriptLibrary, NativeScriptLibrary, GameObjectRegistry,
   GR_Main, aGalaxy, aNormalShip, aGalaxyStruct, aShip, aPlayer, aScript, aScriptFun;
@@ -61,6 +61,7 @@ begin
   try
     ResetFaction;
     ResetOffensives;
+    ResetCampaign;
     BountyDead := '';
     BountyAlive := '';
     AlivePercent := 150;
@@ -656,15 +657,11 @@ begin
   // The script binds its entire campaign API before starting a new game.
   // Only these audited signatures can be bound ahead of implementation.
   // The dispatcher rejects any attempt to invoke a deferred export.
-  Defer(LibraryPath, 'int,ProtAwardMedal');
   Defer(LibraryPath, 'int,ProtGroupInfo,int,int');
   Defer(LibraryPath, 'int,ProtMapInit');
-  Defer(LibraryPath, 'int,ProtNewsInit');
-  Defer(LibraryPath, 'int,ProtNewsMute,int');
   Defer(LibraryPath, 'int,ProtQuestsFail');
   Defer(LibraryPath, 'int,ProtRCWinBlock,int');
   Defer(LibraryPath, 'int,ProtTruceSweep,int');
-  Defer(LibraryPath, 'int,ProtSaveEmblem,int');
   Defer(LibraryPath, 'int,ProtShipStrength,dword');
   Defer(LibraryPath, 'int,ProtShotArm,int,int,int');
   Defer(LibraryPath, 'int,ProtShotInit');
@@ -681,14 +678,9 @@ begin
   Defer(LibraryPath, 'int,ProtTypeClear');
   RegisterFactionImports(RanksPath, LibraryPath);
   RegisterOffensiveImports(LibraryPath);
+  RegisterCampaignImports(LibraryPath);
   Defer(LibraryPath, 'int,ProtTypeInit');
   Defer(LibraryPath, 'int,ProtTypeSet,int,int');
-  Defer(LibraryPath, 'int,ProtOpInit');
-  Defer(LibraryPath, 'int,ProtOpMode,int');
-  Defer(LibraryPath, 'int,ProtOpEminent,int,dword');
-  Defer(LibraryPath, 'int,ProtOpParam,int,int');
-  Defer(LibraryPath, 'dword,ProtOpTitlePick,int,int,int');
-  Defer(LibraryPath, 'int,ProtOpRanks');
   Defer(LibraryPath, 'int,ProtFleetInit');
   Defer(LibraryPath, 'dword,ProtFleetPick,int,int');
   Defer(LibraryPath, 'dword,ProtFleetAdopt');

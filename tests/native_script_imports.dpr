@@ -7,6 +7,8 @@ uses
   EC_BlockPar,
   EC_Buf,
   aGroup,
+  aRanger,
+  ProtectorateCampaign,
   ProtectorateOffensive,
   EC_Data,
   EC_Expression,
@@ -30,7 +32,7 @@ const
   CampaignPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Prot.dll';
   RanksPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Ranks.dll';
   RenovationPath = 'Mods\ShusRangers\ShuMercs\DATA\Script\ShuMercs_Renovation.dll';
-  Imports: array[0..55] of WideString = (
+  Imports: array[0..63] of WideString = (
     'ClearRank', 'CountRanks', 'SetRank', 'RemoveRank', 'RankVersion', 'FactionVersion', 'StarDays', 'DropHas', 'DropTake',
     'InitRanks', 'RankImages', 'LoadReset', 'TypeShow', 'PlanetFloor', 'WarInit', 'WarShow', 'WarBar', 'SetEmblem',
     'RenHQGuard', 'RenCanDock', 'ProtAltAdd', 'ProtAltCond', 'ProtAltOn', 'ProtAltOwn',
@@ -38,6 +40,7 @@ const
     'ProtTerrMode', 'ProtTerrHasDll', 'ProtBountyLine', 'ProtMercKill', 'ProtRelInit', 'ProtRelSet',
     'ProtStarPresence', 'ProtStarCount', 'ProtFactionInit', 'ProtFactionRefresh', 'ProtFactionWar', 'ProtGuestSet', 'ProtKCSet',
     'ProtOffInit', 'ProtOffNew', 'ProtOffAdd', 'ProtOffStart', 'ProtOffShips', 'ProtOffCount',
+    'ProtNewsInit', 'ProtNewsMute', 'ProtOpInit', 'ProtOpMode', 'ProtOpParam', 'ProtOpEminent', 'ProtOpTitlePick', 'ProtSaveEmblem',
     'RenKit', 'RenSquad', 'RenEmployer', 'ProtKill', 'ProtMapVersion', 'ProtExeOk', 'ProtArmyPlan'
   );
 
@@ -144,6 +147,53 @@ begin
   end;
 end;
 
+procedure TestCampaign;
+var
+  Ranger: TRanger;
+  Binding: TScriptShip;
+begin
+  Galaxy.Rangers := TList.Create;
+  Ranger := TRanger(TRanger.NewInstance);
+  Binding := TScriptShip(TScriptShip.NewInstance);
+  try
+    Galaxy.Rangers.Add(Ranger);
+    Ranger.Id := 991;
+    Ranger.TypeId := stRanger;
+    Ranger.TypeNameOverrideKey := 'ProtOperative';
+    Ranger.ScriptShip := Binding;
+    Binding.Data[3] := 3005;
+    Scope.Add('Agent', vkDword).SetDword(PtrUInt(Ranger));
+    ExpectValue('ProtNewsInit()', 3);
+    ExpectValue('ProtNewsMute(1)', 3);
+    Check(CoalitionNewsMuted and not CoalitionAwardsBlocked(Player), 'News toggle only');
+    ExpectValue('ProtNewsMute(2)', 3);
+    Check(not CoalitionNewsMuted and CoalitionAwardsBlocked(Player) and CoalitionAwardsBlocked(Ranger), 'Award toggle only');
+    Check(not CoalitionAwardsBlocked(Ship), 'Ordinary ships keep their rewards');
+    ExpectValue('ProtOpInit()', 3);
+    Galaxy.EminentCareerShips[rcWarrior] := Player;
+    ExpectValue('ProtOpMode(1)', 3);
+    Check(OperativeTitles and (Galaxy.EminentCareerShips[rcWarrior] = nil), 'Operative era');
+    ExpectValue('ProtOpParam(-1,0)', 0);
+    ExpectValue('ProtOpParam(-1,0)', 1);
+    ExpectValue('ProtOpParam(-2,0)', 0);
+    ExpectValue('ProtOpParam(22,4)', 0);
+    ExpectValue('ProtOpTitlePick(1,4,0) == 0', 1);
+    ExpectValue('ProtOpTitlePick(0,5,0) == Agent', 1);
+    ExpectValue('ProtOpEminent(0,Agent)', 1);
+    Check(Galaxy.EminentCareerShips[rcTrader] = Ranger, 'New title attached to the correct ship');
+    ExpectValue('ProtOpTitlePick(0,5,0) == 0', 1);
+    ExpectValue('ProtOpEminent(0,Ship)', 0);
+    ExpectValue('ProtOpEminent(0,0)', 1);
+    ExpectValue('ProtSaveEmblem(1)', 4);
+    Check(ProtectorateSaveBadge, 'Save badge activated');
+  finally
+    Ranger.ScriptShip := nil;
+    Ranger.FreeInstance;
+    Binding.FreeInstance;
+    Galaxy.Rangers.Free;
+  end;
+end;
+
 procedure TestFaction;
 var
   Binding: TScriptShip;
@@ -204,6 +254,7 @@ begin
     ExpectImportError('Value = ProtStarCount(Item);', 'Invalid object handle');
     Star.Ships.Clear;
     TestOffensive;
+    TestCampaign;
   finally
     Star.Ships.Clear;
     Ship.ScriptShip := nil;
@@ -325,6 +376,14 @@ begin
         + 'ProtOffStart = ImportedFunction("ShuMercsHQProt", "ProtOffStart");'
         + 'ProtOffShips = ImportedFunction("ShuMercsHQProt", "ProtOffShips");'
         + 'ProtOffCount = ImportedFunction("ShuMercsHQProt", "ProtOffCount");'
+        + 'ProtNewsInit = ImportedFunction("ShuMercsHQProt", "ProtNewsInit");'
+        + 'ProtNewsMute = ImportedFunction("ShuMercsHQProt", "ProtNewsMute");'
+        + 'ProtOpInit = ImportedFunction("ShuMercsHQProt", "ProtOpInit");'
+        + 'ProtOpMode = ImportedFunction("ShuMercsHQProt", "ProtOpMode");'
+        + 'ProtOpParam = ImportedFunction("ShuMercsHQProt", "ProtOpParam");'
+        + 'ProtOpEminent = ImportedFunction("ShuMercsHQProt", "ProtOpEminent");'
+        + 'ProtOpTitlePick = ImportedFunction("ShuMercsHQProt", "ProtOpTitlePick");'
+        + 'ProtSaveEmblem = ImportedFunction("ShuMercsHQProt", "ProtSaveEmblem");'
         + 'ProtArmyPlan = ImportedFunction("ShuMercsHQProt", "ProtArmyPlan");'
         + 'PlanetFloor = ImportedFunction("ShuMercsRenDll", "RenPlanetFloor");',
         Scope);
@@ -515,6 +574,7 @@ begin
     ExpectImportError('Value = ImportedFunction("ShuMercsHQRanks", "UnknownFunction");', 'UnknownFunction');
     TestFaction;
     ResetShuMercsNative;
+    Check(not OperativeTitles and not ProtectorateSaveBadge and not CoalitionAwardsBlocked(Player), 'Campaign reset');
     Check(RenovationOwnership(42) = '', 'Reset kit labels');
     Check(not ProtectorateEconomicNews and not ProtectorateScore and not ProtectorateSkipFollow, 'Reset galaxy switches');
     Check(not RenovationBlocksDocking('MercHQ', Ship), 'Reset HQ guard');

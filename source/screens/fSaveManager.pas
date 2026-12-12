@@ -91,6 +91,9 @@ type
 implementation
 
 uses
+{$IFDEF NATIVE_SHUMERCS}
+  ProtectorateCampaign,
+{$ENDIF}
   GameDiagnostics,
   GameEvents,
   GI_MessageBox,
@@ -1086,6 +1089,11 @@ begin
   if SaveManagerMode = smmSave then
   begin
     New(NewSlot);
+{$IFDEF NATIVE_SHUMERCS}
+    if ProtectorateSaveBadge then
+      NewSlot.RaceName := 'Protectorate'
+    else
+{$ENDIF}
     if GetPlayer.OwnerId = oiPirate then
       NewSlot.RaceName := OwnerInfo[oiPirate].InternalName + OwnerInfo[RaceToOwner(GetPlayer.PilotRace)].InternalName
     else
