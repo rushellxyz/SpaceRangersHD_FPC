@@ -408,6 +408,9 @@ uses
   EC_Str,
   Globals,
   GlobalsV,
+{$IFDEF NATIVE_SHUMERCS}
+  ProtectorateNative,
+{$ENDIF}
   GR_Main,
   fEquipmentShop,
   aPlayer,
@@ -648,7 +651,11 @@ begin
     Galaxy.ReleaseItemGraphics;
     Stage := 8;
     Background := GetByName('ImageBG2') as TImageGI;
-    Background.SetActive(StationType = rstMilitaryBase);
+    Background.SetActive((StationType = rstMilitaryBase)
+{$IFDEF NATIVE_SHUMERCS}
+        or ProtectorateScienceWindow(GetPlayer.DockedTo)
+{$ENDIF}
+    );
     if Background.Active then
     begin
       Background.SetImagePath('GAI,' + GetPlayer.CurrentStar.GetBackgroundImagePath(Index));

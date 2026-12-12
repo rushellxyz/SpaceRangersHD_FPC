@@ -20,7 +20,7 @@ These are the named PE exports in the builds identified in [DEVELOPING.md](../DE
 
 ## ShuMercsHQ_Prot.dll
 
-### Pascal callback (77)
+### Pascal callback (80)
 
 `ProtAltAdd` `ProtAltCond` `ProtAltOn` `ProtAltOwn` `ProtArmyFree` `ProtArmyLand`
 `ProtArmyPlan` `ProtArmyPlanAdj` `ProtArmyPlanDest` `ProtArmyPlanInfo`
@@ -34,17 +34,17 @@ These are the named PE exports in the builds identified in [DEVELOPING.md](../DE
 `ProtOffShips` `ProtOffStart` `ProtOpEminent` `ProtOpInit` `ProtOpMode` `ProtOpParam`
 `ProtOpRanks` `ProtOpTitlePick` `ProtOwnBadge` `ProtProgOff` `ProtQuestsFail`
 `ProtRCWinBlock` `ProtRelInit` `ProtRelSet` `ProtSaveEmblem` `ProtScoreMark`
-`ProtSelfFollow` `ProtSeriesSet` `ProtStRelFix` `ProtStarHolders` `ProtTerrHasDll`
-`ProtTerrMode` `ProtTerrName` `ProtTerrSet` `ProtTruceSweep` `ProtTypeClear`
-`ProtTypeInit` `ProtTypeSet` `ProtWbAtk` `ProtX28`
+`ProtSelfFollow` `ProtSeriesSet` `ProtShipStrength` `ProtSpaceWin` `ProtStRelFix`
+`ProtStarHolders` `ProtStarStrength` `ProtTerrHasDll` `ProtTerrMode` `ProtTerrName`
+`ProtTerrSet` `ProtTruceSweep` `ProtTypeClear` `ProtTypeInit` `ProtTypeSet` `ProtWbAtk`
+`ProtX28`
 
-### Deferred (25)
+### Deferred (22)
 
 `ProtBigOwn` `ProtCamo` `ProtDom` `ProtFleetAdopt` `ProtFleetInit` `ProtFleetPick`
 `ProtFleetShopDaily` `ProtKellerMortal` `ProtMercPick` `ProtPwAdd` `ProtPwAddTo`
 `ProtPwBegin` `ProtPwChance` `ProtPwClear` `ProtPwRatio` `ProtPwStar` `ProtPwUnits`
-`ProtRenKit` `ProtShipStrength` `ProtShotArm` `ProtShotInit` `ProtSpaceWin`
-`ProtStarStrength` `ProtTerronLock` `ProtVideo`
+`ProtRenKit` `ProtShotArm` `ProtShotInit` `ProtTerronLock` `ProtVideo`
 
 ### Unregistered (7)
 

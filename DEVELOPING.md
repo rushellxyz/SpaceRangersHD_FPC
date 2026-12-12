@@ -384,6 +384,12 @@ defender limits. It prioritizes empty garrisons and the front. The script
 selects transfers, updates the counts and can return a stray warrior to
 its home. The plan is scratch data, rebuilt from the galaxy.
 
+`ProtShipStrength` and `ProtStarStrength` use current ship strength
+relative to the average ranger, half-up rounding and the DLL limits
+of 300000 per ship and 1000000000 per system. The latter counts parked
+warriors separately from ships in space. Tests cover a docked defender,
+a protected planet, hyperspace, faction filtering and the per-ship cap.
+
 `ProtGroupInfo` reports ordinary Coalition routes separately. On peace,
 `ProtTruceSweep` disbands opposing offensives and clears mutual enemy
 references, with separate Coalition and pirate filters. It reports 1000
@@ -396,6 +402,11 @@ The initial read after load requests the script's fallback scan.
 `ProtHullInit` and `ProtHullKind` resolve the seven series by system name
 and affect random hull selection. The other shipyard and shop paths
 have not been verified against the DLL.
+
+The space background in `TfRuinsTalk` honors `ProtSpaceWin` for the
+exact station key `ProtScience`. The station filter is tested. The
+timing of the first call relative to opening the screen and the image
+on a device still need verification.
 
 ### Civilian evacuation
 

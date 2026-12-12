@@ -78,14 +78,16 @@ begin
   end;
 end;
 
-procedure FrontDist(Args: array of TVarEC; Code: TCodeEC);
-var
-  Star: TStar;
+function CheckedStar(Token: PtrUInt): TStar;
 begin
-  Star := TStar(Args[1].GetDword);
-  if (Star <> nil) and (not IsLiveGameObject(Star) or not (TObject(Star) is TStar)) then
+  Result := TStar(Token);
+  if (Result <> nil) and (not IsLiveGameObject(Result) or not (TObject(Result) is TStar)) then
     raise EScriptImportError.Create(UnicodeString('Invalid object handle (expected TStar)'));
-  Args[0].SetInt(FrontDistance(Star));
+end;
+
+procedure FrontDist(Args: array of TVarEC; Code: TCodeEC);
+begin
+  Args[0].SetInt(FrontDistance(CheckedStar(Args[1].GetDword)));
 end;
 
 procedure ArmyPlan(Args: array of TVarEC; Code: TCodeEC);
@@ -253,6 +255,78 @@ begin
   Result := TShip(Token);
   if (Result <> nil) and (not IsLiveGameObject(Result) or not (TObject(Result) is TShip)) then
     raise EScriptImportError.Create(UnicodeString('Invalid object handle (expected TShip)'));
+end;
+
+function RelativeStrength(Ship: TShip): Integer;
+var
+  Value: Double;
+begin
+  if Ship = nil then
+    Exit(0);
+  if Ship.Strength <= 0 then
+    Ship.CalculateStrength;
+  Value := Ship.Strength;
+  if Value <= 0 then
+    Exit(0);
+  if (Galaxy <> nil) and (Galaxy.AverageRangerStrength > 0) then
+    Value := Value * 100 / Galaxy.AverageRangerStrength
+  else
+    Value := Value / 1000000;
+  Result := Trunc(Min(Value, 300000.0) + 0.5);
+end;
+
+procedure ShipStrength(Args: array of TVarEC; Code: TCodeEC);
+begin
+  Args[0].SetInt(RelativeStrength(CheckedShip(Args[1].GetDword)));
+end;
+
+function OnSide(Ship: TShip; Side: Integer): Boolean;
+begin
+  Result := False;
+  if Ship.InHyperspace or ProtectorateShip(Ship) then
+    Exit;
+  case Side of
+    0: Result := Ship.CurrentStanding in [ssCoalitionMilitary..ssCoalitionPassive];
+    1: Result := Ship.CurrentStanding = ssDominator;
+    2: Result := Ship.CurrentStanding in [ssPiratePassive..ssPirateMilitary];
+    3: Result := Ship.CurrentStanding = ssCustom;
+  end;
+end;
+
+procedure StarStrength(Args: array of TVarEC; Code: TCodeEC);
+var
+  I, J, Side, Total: Integer;
+  Star: TStar;
+  Planet: TPlanet;
+  Ship: TShip;
+begin
+  Args[0].SetInt(0);
+  Star := CheckedStar(Args[1].GetDword);
+  if Star = nil then
+    Exit;
+  Side := Args[2].GetInt;
+  Total := 0;
+  for I := 0 to Star.Ships.Count - 1 do
+  begin
+    Ship := Star.Ships[I];
+    if (Ship <> nil) and (Ship.CurrentPlanet = nil) and (Ship.DockedTo = nil) and (Ship.CurrentStar <> nil)
+        and OnSide(Ship, Side) then
+      Total := Min(1000000000, Total + RelativeStrength(Ship));
+  end;
+  for I := 0 to Star.Planets.Count - 1 do
+  begin
+    Planet := Star.Planets[I];
+    if (Planet = nil) or (Planet.OwnerId = oiUninhabited) or (Planet.Warriors = nil)
+        or (Pos('Protectorate', Planet.CustomFaction) > 0) then
+      Continue;
+    for J := 0 to Planet.Warriors.Count - 1 do
+    begin
+      Ship := Planet.Warriors[J];
+      if (Ship <> nil) and (Ship.CurrentPlanet <> nil) and (Ship.CurrentStar = Star) and OnSide(Ship, Side) then
+        Total := Min(1000000000, Total + RelativeStrength(Ship));
+    end;
+  end;
+  Args[0].SetInt(Total);
 end;
 
 function Civilian(Ship: TShip): Boolean;
@@ -453,6 +527,8 @@ end;
 
 procedure RegisterArmyImports(const Path: WideString);
 begin
+  RegisterNativeScriptFunction(Path, 'int,ProtShipStrength,dword', @ShipStrength);
+  RegisterNativeScriptFunction(Path, 'int,ProtStarStrength,dword,int', @StarStrength);
   RegisterNativeScriptFunction(Path, 'dword,ProtCivAway,dword', @CivAway);
   RegisterNativeScriptFunction(Path, 'int,ProtCivClear,dword', @CivClear);
   RegisterNativeScriptFunction(Path, 'dword,ProtCivGuest,int', @CivGuest);

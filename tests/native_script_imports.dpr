@@ -35,7 +35,7 @@ const
   CampaignPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Prot.dll';
   RanksPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Ranks.dll';
   RenovationPath = 'Mods\ShusRangers\ShuMercs\DATA\Script\ShuMercs_Renovation.dll';
-  Imports: array[0..107] of WideString = (
+  Imports: array[0..110] of WideString = (
     'ClearRank', 'CountRanks', 'SetRank', 'RemoveRank', 'RankVersion', 'FactionVersion', 'StarDays', 'DropHas', 'DropTake',
     'InitRanks', 'RankImages', 'LoadReset', 'TypeShow', 'PlanetFloor', 'WarInit', 'WarShow', 'WarBar', 'SetEmblem',
     'RenHQGuard', 'RenCanDock', 'ProtAltAdd', 'ProtAltCond', 'ProtAltOn', 'ProtAltOwn',
@@ -55,6 +55,8 @@ const
     'ProtClanLeave', 'ProtInvestOff', 'ProtProgOff', 'ProtRCWinBlock', 'ProtPwChance',
     'ProtCivAway', 'ProtCivClear', 'ProtCivGuest', 'ProtCivStray', 'ProtCivKick',
     'RenBuyDrop',
+    'ProtShipStrength', 'ProtStarStrength',
+    'ProtSpaceWin',
     'RenKit', 'RenSquad', 'RenEmployer', 'ProtKill', 'ProtMapVersion', 'ProtExeOk', 'ProtArmyPlan'
   );
 
@@ -394,6 +396,13 @@ begin
   Victim := TShip(TShip.NewInstance);
   Station.RangerRelations := TList.Create;
   try
+    Station.TypeNameOverrideKey := 'ProtScience';
+    Check(not ProtectorateScienceWindow(Station), 'Science window starts disabled');
+    ExpectValue('ProtSpaceWin()', 1);
+    Check(ProtectorateScienceWindow(Station), 'Science window for Protectorate');
+    Station.TypeNameOverrideKey := 'ProtScienceOther';
+    Check(not ProtectorateScienceWindow(Station), 'Unrelated station retains default background');
+    Station.TypeNameOverrideKey := '';
     ExpectValue('ProtMapInit()', 1);
     ExpectValue('ProtTerrName("MapProtectorate")', 15);
     ExpectValue('ProtTerrSet("501")', 1);
@@ -727,6 +736,33 @@ begin
     ExpectValue('ProtTruceSweep(0)', 2);
     Check((Other.EnemyShip = nil) and (Ship.EnemyShip = nil), 'Truce clears mutual hostility');
     Scope.Add('Visitor', vkDword).SetDword(PtrUInt(Other));
+    Galaxy.AverageRangerStrength := 200;
+    Ship.Strength := 200;
+    Other.Strength := 101;
+    ExpectValue('ProtShipStrength(Ship)', 100);
+    ExpectValue('ProtShipStrength(Visitor)', 51);
+    ExpectValue('ProtStarStrength(Star,0)', 51);
+    ExpectValue('ProtStarStrength(Star,3)', 0);
+    Other.CurrentPlanet := Planet;
+    Planet.Warriors := TObjectList.Create;
+    try
+      Planet.Warriors.Add(Other);
+      Star.Planets.Add(Planet);
+      ExpectValue('ProtStarStrength(Star,0)', 51);
+      Planet.CustomFaction := 'Protectorate';
+      ExpectValue('ProtStarStrength(Star,0)', 0);
+    finally
+      Star.Planets.Clear;
+      Planet.Warriors.Clear;
+      FreeAndNil(Planet.Warriors);
+      Planet.CustomFaction := '';
+      Other.CurrentPlanet := nil;
+    end;
+    Other.InHyperspace := True;
+    ExpectValue('ProtStarStrength(Star,0)', 0);
+    Other.InHyperspace := False;
+    Other.Strength := 1000000;
+    ExpectValue('ProtShipStrength(Visitor)', 300000);
     ExpectValue('ProtGuestSet(Visitor)', 1);
     Check(Player.RelationToShip(Other) = 100, 'Diplomatic guest');
     ExpectValue('ProtGuestSet(0)', 0);
@@ -933,6 +969,9 @@ begin
         + 'ProtCivStray = ImportedFunction("ShuMercsHQProt", "ProtCivStray");'
         + 'ProtCivKick = ImportedFunction("ShuMercsHQProt", "ProtCivKick");'
         + 'RenBuyDrop = ImportedFunction("ShuMercsRenDll", "RenBuyDrop");'
+        + 'ProtShipStrength = ImportedFunction("ShuMercsHQProt", "ProtShipStrength");'
+        + 'ProtStarStrength = ImportedFunction("ShuMercsHQProt", "ProtStarStrength");'
+        + 'ProtSpaceWin = ImportedFunction("ShuMercsHQProt", "ProtSpaceWin");'
         + 'ProtArmyPlan = ImportedFunction("ShuMercsHQProt", "ProtArmyPlan");'
         + 'PlanetFloor = ImportedFunction("ShuMercsRenDll", "RenPlanetFloor");',
         Scope);

@@ -10,6 +10,7 @@ uses
 procedure MarkProtectorateLoot(Source: TObject; Id: Cardinal; var Origin, Destination: TPointF);
 function ProtectorateContainer(Id: Cardinal; const Position: TPointF; Weight: Integer): WideString;
 
+function ProtectorateScienceWindow(Station: TObject): Boolean;
 function TerritoryContains(Id: Cardinal): Boolean;
 function ProtectorateMapColor(Star: TObject): WideString;
 function ProtectorateTypeKey(Id: Cardinal): WideString;
@@ -45,7 +46,7 @@ const
 
 var
   StateLock: TRTLCriticalSection;
-  HullActive: Boolean;
+  HullActive, ScienceWindow: Boolean;
   SelectedHull: Integer;
   FireGalaxy: TGalaxy;
   FireActive: Boolean;
@@ -98,6 +99,7 @@ begin
     ResetOffensives;
     ResetArmy;
     ResetCampaign;
+    ScienceWindow := False;
     HullActive := False;
     SelectedHull := 0;
     FireGalaxy := nil;
@@ -706,6 +708,17 @@ begin
   Result := Territory.IndexOf(IntToStr(Id)) >= 0;
 end;
 
+function ProtectorateScienceWindow(Station: TObject): Boolean;
+begin
+  Result := ScienceWindow and (Station is TShip) and (TShip(Station).TypeNameOverrideKey = 'ProtScience');
+end;
+
+procedure SpaceWin(Args: array of TVarEC; Code: TCodeEC);
+begin
+  ScienceWindow := True;
+  Args[0].SetInt(1);
+end;
+
 procedure MapInit(Args: array of TVarEC; Code: TCodeEC);
 begin
   MapActive := True;
@@ -1211,10 +1224,8 @@ begin
   // The script binds its entire campaign API before starting a new game.
   // Only these audited signatures can be bound ahead of implementation.
   // The dispatcher rejects any attempt to invoke a deferred export.
-  Defer(LibraryPath, 'int,ProtShipStrength,dword');
   Defer(LibraryPath, 'int,ProtShotArm,int,int,int');
   Defer(LibraryPath, 'int,ProtShotInit');
-  Defer(LibraryPath, 'int,ProtStarStrength,dword,int');
   Defer(LibraryPath, 'int,ProtPwBegin,dword,int,int');
   Defer(LibraryPath, 'int,ProtPwAdd,dword');
   Defer(LibraryPath, 'int,ProtPwStar,dword,int');
@@ -1249,7 +1260,7 @@ begin
   Defer(LibraryPath, 'int,ProtFleetShopDaily');
   Defer(LibraryPath, 'int,ProtVideo,int');
   Defer(LibraryPath, 'int,ProtTerronLock,int');
-  Defer(LibraryPath, 'int,ProtSpaceWin');
+  RegisterNativeScriptFunction(LibraryPath, 'int,ProtSpaceWin', @SpaceWin);
   Defer(LibraryPath, 'int,ProtKellerMortal,int');
   Defer(LibraryPath, 'int,ProtCamo,dword,int');
   Defer(LibraryPath, 'int,ProtDom,int,dword,dword');
