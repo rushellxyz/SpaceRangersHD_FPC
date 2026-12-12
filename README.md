@@ -2,6 +2,8 @@ Fork of [Space Rangers HD — Free Pascal Port](https://github.com/pakompom/Spac
 
 You still need to provide your own game ( --game-dir= on PC)
 
+[Android builds](BUILDING.md#android) support ARM64 and ARM32 devices running Android 8.0 or later.
+
 On phones it installs as separate app, you need to export your saves from old and import into new
 
 All changes so far:

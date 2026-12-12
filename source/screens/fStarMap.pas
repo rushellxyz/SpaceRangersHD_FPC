@@ -488,34 +488,14 @@ end;
 procedure TfStarMap.ApplySpaceZoom(Scale: Double);
 var
   Control: TObjectGI;
-  Size, Center: TPoint;
-
-  procedure FitBackground(const Name: WideString);
-  var
-    Background: TObjectGI;
-  begin
-    Background := GetByName(Name);
-    Background.DisplayScale := Scale;
-    // These layers project their own parallax; they do not use world scrolling.
-    Background.SetPosition(Classes.Point(Center.X - MapControls.AbsolutePosition.X, Center.Y - MapControls.AbsolutePosition.Y));
-    Background.SetOrigin(Center);
-    Background.SetSize(Size);
-    Background.UpdateAbsolutePosition;
-    Background.UpdateSubtreeHitBounds;
-  end;
-
 begin
   if MapControls = nil then
     Exit;
   if not HardwareRenderingEnabled then
     Scale := 1;
+  // StarField and SpaceImg keep their viewport geometry and project camera
+  // movement as parallax. Only world-positioned children follow camera zoom.
   MapControls.ChildWorldScale := Scale;
-  Size := Classes.Point(Ceil(GameScreenWidth / Scale), Ceil(GameScreenHeight / Scale));
-  Center := Classes.Point(Round(MapControls.AbsolutePosition.X / Scale), Round(MapControls.AbsolutePosition.Y / Scale));
-  FitBackground('StarField');
-  FitBackground('SpaceImg');
-  StarField.MarkViewDirty;
-  (GetByName('SpaceImg') as TSpaceImgGI).ProjectImages;
   Control := MapControls.FirstChild;
   while Control <> nil do
   begin
@@ -3455,7 +3435,7 @@ begin
     PendingPlayerFollowTarget := nil;
     if not (((GetPlayer.Order = soLand) and (GetPlayer.OrderTarget = Location))
         or ((CursorObject as TPlanet).OwnerId = oiDominator)
-        or ((GetPlayer.CurrentStar.Status.CustomFaction <> '') and ((CursorObject as TPlanet).OwnerId <> oiUninhabited))) then
+        or ((GetPlayer.CurrentStar.Status.HostileFaction <> '') and ((CursorObject as TPlanet).OwnerId <> oiUninhabited))) then
     begin
       GetPlayer.OrderLanding(Location, False);
       GetPlayer.OrderDestination := SubtractPointsF(Destination, TPlanet(Location).GetPosition);
@@ -4011,7 +3991,7 @@ begin
       Galaxy.CheckIntegrityChecksum(67);
       PendingPlayerFollowTarget := nil;
       if ((CursorObject as TPlanet).OwnerId <> oiDominator)
-          and ((GetPlayer.CurrentStar.Status.CustomFaction = '') or ((CursorObject as TPlanet).OwnerId = oiUninhabited)) then
+          and ((GetPlayer.CurrentStar.Status.HostileFaction = '') or ((CursorObject as TPlanet).OwnerId = oiUninhabited)) then
       begin
         GetPlayer.OrderLanding(Planet, False);
         GetPlayer.OrderDestination := SubtractPointsF(Destination, Planet.GetPosition);
@@ -4223,7 +4203,7 @@ begin
     end
     else if ((CursorObject is TPlanet)
             and ((CursorObject as TPlanet).OwnerId in [oiMaloc..oiGaal, oiPirate])
-            and ((CursorObject as TPlanet).CurrentStar.Status.CustomFaction = '')
+            and ((CursorObject as TPlanet).CurrentStar.Status.HostileFaction = '')
             and (PointDistance(GetPlayer.Position, (CursorObject as TPlanet).GetPosition) <= GetPlayer.GetRadarRange))
         or ((CursorObject is TRuins)
             and (CursorObject as TRuins).CanDock(GetPlayer)
@@ -4768,14 +4748,14 @@ begin
       begin
         if ((Obj as TPlanet).OwnerId in [oiMaloc..oiGaal, oiPirate])
             and not (Obj as TPlanet).IsMainPiratePlanet
-            and (TPlanet(Obj).CurrentStar.Status.CustomFaction = '') then
+            and (TPlanet(Obj).CurrentStar.Status.HostileFaction = '') then
         begin
           if DisplayedObject = Obj then
             Exit;
           PlanetInfoPanel.SetActive(True);
           StandardInfoPanel.SetActive(False);
           (GetByName('InfoPlanetName') as TLabelGI).SetText(WrapTextInColor((Obj as TPlanet).Name, InfoNameColorTag));
-          if (TPlanet(Obj).OwnerId in [oiMaloc..oiGaal, oiPirate]) and (TPlanet(Obj).CurrentStar.Status.CustomFaction = '') then
+          if (TPlanet(Obj).OwnerId in [oiMaloc..oiGaal, oiPirate]) and (TPlanet(Obj).CurrentStar.Status.HostileFaction = '') then
           begin
             with GetByName('InfoPlanetEmRace') as TImageGI do
             begin
@@ -5500,7 +5480,7 @@ begin
         if (TObject(Objects[I]) is TPlanet)
             and ((TObject(Objects[I]) as TPlanet).OwnerId in [oiMaloc..oiGaal, oiPirate])
             and not (TObject(Objects[I]) as TPlanet).IsMainPiratePlanet
-            and ((TObject(Objects[I]) as TPlanet).CurrentStar.Status.CustomFaction = '') then
+            and ((TObject(Objects[I]) as TPlanet).CurrentStar.Status.HostileFaction = '') then
         begin
           RowX := NameWidth + 5 + RowHeight + 5 + 1;
           with TImageGI.Create(Panel) do
