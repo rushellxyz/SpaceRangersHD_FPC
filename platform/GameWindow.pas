@@ -56,9 +56,15 @@ procedure GetGameWindowLogicalSize(out Width, Height: Integer);
 function GetGameWindowPixelScale: Single;
 function GetGameDisplayMetrics: TGameDisplayMetrics;
 function GetGamePresentationRect(Width, Height: Integer): TRect;
+// Use the same display snapshot for native overlay bounds and scaled UI.
+function GetGameUiPresentation: TGamePresentation;
 function GetGameMobileUiScale(DpPerSourcePixel: Single = 1): Single;
 procedure GetGameAutomaticLayoutSize(MinWidth, MinHeight: Integer; out Width, Height: Integer);
 procedure OpenGameWindow(Width, Height: Integer; Windowed, VSync: Boolean);
+// Desktop layout and window geometry use SDL screen coordinates, not backing pixels.
+function GameDisplayIndex: Integer;
+function GetGameDesktopLayoutSize(Windowed: Boolean; out Width, Height: Integer): Boolean;
+procedure FitGameWindowToDesktop;
 procedure CloseGameWindow;
 // Best-effort state snapshot: unavailable SDL queries are diagnostic warnings.
 procedure LogGameVideoDiagnostics;
@@ -553,6 +559,11 @@ begin
   Result := CalculateGamePresentation(GetGameDisplayMetrics, LogicalWidth, LogicalHeight).PixelScale;
 end;
 
+function GetGameUiPresentation: TGamePresentation;
+begin
+  Result := CalculateGamePresentation(UiDisplayMetrics, LogicalWidth, LogicalHeight);
+end;
+
 function GetGameMobileUiScale(DpPerSourcePixel: Single): Single;
 var
   Scale: Double;
@@ -564,7 +575,7 @@ begin
   begin
     Scale := 1;
     if (LogicalWidth > 0) and (LogicalHeight > 0) then
-      Scale := CalculateGamePresentation(UiDisplayMetrics, LogicalWidth, LogicalHeight).PixelScale;
+      Scale := GetGameUiPresentation.PixelScale;
     Result := UiDisplayMetrics.Density * DpPerSourcePixel / Scale;
   end;
 end;
@@ -640,6 +651,89 @@ begin
   LastVideoLog.ModeFlags := ModeFlags;
 end;
 
+function GameDisplayIndex: Integer;
+begin
+  Result := 0;
+  if GameSDLWindow <> nil then
+    Result := Max(0, SDL_GetWindowDisplayIndex(GameSDLWindow));
+end;
+
+function GetDesktopClientBounds(out Bounds: TSDL_Rect): Boolean;
+var
+  Top, Left, Bottom, Right: Integer;
+begin
+  if SDL_GetDisplayUsableBounds(GameDisplayIndex, Bounds) <> 0 then
+    Exit(False);
+  if GameSDLWindow <> nil then
+  begin
+    // SDL returns zero borders before the window manager adds decorations.
+    SDL_GetWindowBordersSize(GameSDLWindow, Top, Left, Bottom, Right);
+    Inc(Bounds.X, Left);
+    Inc(Bounds.Y, Top);
+    Dec(Bounds.W, Left + Right);
+    Dec(Bounds.H, Top + Bottom);
+  end;
+  Result := (Bounds.W > 0) and (Bounds.H > 0);
+end;
+
+function GetGameDesktopLayoutSize(Windowed: Boolean; out Width, Height: Integer): Boolean;
+var
+  Bounds: TSDL_Rect;
+begin
+  if GameWindowUsesRenderResolution then
+    Exit(False);
+  if Windowed then
+  begin
+    if not GetDesktopClientBounds(Bounds) then
+      Exit(False);
+  end
+  else if (GameSDLWindow <> nil) and ((SDL_GetWindowFlags(GameSDLWindow) and SDL_WINDOW_FULLSCREEN_DESKTOP) <> 0) then
+    // The actual fullscreen surface can exclude a camera cutout.
+    SDL_GetWindowSize(GameSDLWindow, Bounds.W, Bounds.H)
+  else if SDL_GetDisplayBounds(GameDisplayIndex, Bounds) <> 0 then
+    Exit(False);
+  // Smaller desktops scale the minimum logical layout to fit the window.
+  Width := Max(1024, Bounds.W);
+  Height := Max(720, Bounds.H);
+  Result := (Bounds.W > 0) and (Bounds.H > 0);
+end;
+
+procedure FitGameWindowToDesktop;
+var
+  WindowSize, Size, Position, FittedPosition: TPoint;
+  Bounds: TSDL_Rect;
+  Scale: Double;
+  HasBounds: Boolean;
+begin
+  if (GameSDLWindow = nil)
+      or BrowserWindow
+      or FullscreenOnlyWindow
+      or ((SDL_GetWindowFlags(GameSDLWindow) and SDL_WINDOW_FULLSCREEN_DESKTOP) <> 0) then
+    Exit;
+  SDL_GetWindowSize(GameSDLWindow, WindowSize.X, WindowSize.Y);
+  // Resolution is the game canvas, including fixed-size artwork and hit tests.
+  // One layout unit occupies one desktop point; SDL scales presentation to the
+  // backing pixels. Oversized layouts are resolved before building the UI.
+  Size := Types.Point(Max(1, LogicalWidth), Max(1, LogicalHeight));
+  HasBounds := GetDesktopClientBounds(Bounds);
+  if HasBounds then
+  begin
+    Scale := Min(1.0, Min(Bounds.W / Size.X, Bounds.H / Size.Y));
+    Size.X := Max(1, Floor(Size.X * Scale));
+    Size.Y := Max(1, Floor(Size.Y * Scale));
+  end;
+  if (Size.X <> WindowSize.X) or (Size.Y <> WindowSize.Y) then
+    SDL_SetWindowSize(GameSDLWindow, Size.X, Size.Y);
+  if HasBounds then
+  begin
+    SDL_GetWindowPosition(GameSDLWindow, Position.X, Position.Y);
+    FittedPosition.X := EnsureRange(Position.X, Bounds.X, Bounds.X + Bounds.W - Size.X);
+    FittedPosition.Y := EnsureRange(Position.Y, Bounds.Y, Bounds.Y + Bounds.H - Size.Y);
+    if (Position.X <> FittedPosition.X) or (Position.Y <> FittedPosition.Y) then
+      SDL_SetWindowPosition(GameSDLWindow, FittedPosition.X, FittedPosition.Y);
+  end;
+end;
+
 procedure OpenGameWindow(Width, Height: Integer; Windowed, VSync: Boolean);
 var
   Flags: Cardinal;
@@ -686,7 +780,9 @@ begin
 {$ENDIF}
         Flags := SDL_WINDOW_ALLOW_HIGHDPI;
         if BrowserWindow or FullscreenOnlyWindow then
-          Flags := Flags or SDL_WINDOW_RESIZABLE;
+          Flags := Flags or SDL_WINDOW_RESIZABLE
+        else
+          Flags := Flags or SDL_WINDOW_HIDDEN;
         LogGameVideo(Format('SDL_CreateWindow(size=%dx%d points, flags=$%s)', [WindowSize.X, WindowSize.Y, IntToHex(Flags, 8)]));
         GameSDLWindow := SDL_CreateWindow('Rangers', SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, WindowSize.X, WindowSize.Y, Flags);
         if GameSDLWindow = nil then
@@ -695,6 +791,8 @@ begin
         if GameSaveSyncCode <> '' then
           SetGameWindowTitle('Rangers — Sync: ' + UTF8Decode(GameSaveSyncCode));
 {$ENDIF}
+        if Windowed then
+          FitGameWindowToDesktop;
         Flags := SDL_RENDERER_ACCELERATED or SDL_RENDERER_TARGETTEXTURE;
         if VSync then
           Flags := Flags or SDL_RENDERER_PRESENTVSYNC;
@@ -745,10 +843,6 @@ begin
         raise;
       end;
     end;
-    // SDL's browser resize handler follows the canvas CSS size. Keep the selected
-    // game resolution in the renderer instead of replacing the canvas dimensions.
-    if not BrowserWindow and not FullscreenOnlyWindow then
-      SDL_SetWindowSize(GameSDLWindow, Width, Height);
     Flags := 0;
     if not Windowed then
       Flags := SDL_WINDOW_FULLSCREEN_DESKTOP;
@@ -756,6 +850,10 @@ begin
     // Switch has one fullscreen surface; desktop fullscreen would force 1080p.
     CheckGameSDL(SDL_SetWindowFullscreen(GameSDLWindow, Flags), 'SDL_SetWindowFullscreen(flags=' + IntToStr(Flags) + ')');
 {$ENDIF}
+    // Fit after leaving fullscreen, when SDL reports the restored window frame.
+    // Browser and mobile surfaces keep their host-controlled dimensions.
+    if Windowed then
+      FitGameWindowToDesktop;
     // Native raster drawing uses our explicit integer viewport for both input
     // and presentation, avoiding SDL's separate floor-rounded viewport.
     PreviousTarget := SDL_GetRenderTarget(GameSDLRenderer);
@@ -783,9 +881,10 @@ begin
     SDL_ShowCursor(Ord(CursorCount >= 0));
     if Created then
     begin
-      // SDL's Android display mode can precede the first surface dimensions.
-      // Let the game compare Auto again once a real surface exists.
-      HasPendingDisplayChange := GameWindowUsesNativeRaster;
+      if not BrowserWindow and not FullscreenOnlyWindow then
+        SDL_ShowWindow(GameSDLWindow);
+      // Resolve Auto again once the real surface and desktop decorations exist.
+      HasPendingDisplayChange := True;
       // Wayland maps the window only after a buffer is presented. The game waits
       // for real focus before drawing its loading screen, so supply the first
       // buffer here to avoid waiting for focus on an invisible surface.
@@ -1153,7 +1252,9 @@ begin
         case Event.Window.Event of
           6, 18: // SDL_WINDOWEVENT_SIZE_CHANGED / DISPLAY_CHANGED (Retina scale can change).
           begin
-            if not GameWindowUsesNativeRaster then
+            if Event.Window.Event = 18 then
+              FitGameWindowToDesktop;
+            if not GameWindowUsesNativeRaster and (Event.Window.Event <> 18) then
               Continue;
             Message.Message := WM_GAME_DISPLAY_CHANGED;
             Exit;
