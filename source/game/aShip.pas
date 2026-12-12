@@ -788,6 +788,7 @@ implementation
 uses
 {$IFDEF NATIVE_SHUMERCS}
   ProtectorateNative,
+  ProtectorateFaction,
   ShuMercsNative,
 {$ENDIF}
   GameDiagnostics,
@@ -16767,6 +16768,8 @@ begin
 
 {$IFDEF NATIVE_SHUMERCS}
   Relation := ProtectorateRelation(Self, Ship);
+  if Relation < 0 then
+    Relation := FactionShipRelation(Self, Ship);
   if Relation >= 0 then
     Exit(Relation);
 {$ENDIF}

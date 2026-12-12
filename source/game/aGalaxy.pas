@@ -695,7 +695,8 @@ type
         out CoalitionPresent: Boolean;
         out DominatorsPresent: Boolean;
         out PiratesPresent: Boolean;
-        out CustomPresent: Boolean
+        out CustomPresent: Boolean;
+        ScriptProbe: Boolean = False
     );
     procedure UpdateControlFaction;
     procedure ResetControlFaction;
@@ -803,6 +804,7 @@ uses
 {$ENDIF}
 {$IFDEF NATIVE_SHUMERCS}
   ShuMercsNative,
+  ProtectorateFaction,
 {$ENDIF}
 {$IFDEF MSWINDOWS}
   Windows,
@@ -11428,7 +11430,8 @@ begin
   RefreshDominatorSeries;
 end;
 
-procedure TStar.GetControlPresence(out PlayerPartyPresent, CoalitionPresent, DominatorsPresent, PiratesPresent, CustomPresent: Boolean);
+procedure TStar.GetControlPresence(out PlayerPartyPresent, CoalitionPresent, DominatorsPresent, PiratesPresent, CustomPresent: Boolean;
+    ScriptProbe: Boolean);
 var
   Ship: TShip;
   CoalitionLeaning, NeutralPresent, PirateLeaning: Boolean;
@@ -11439,7 +11442,11 @@ var
 
   procedure AccumulateControlPresence; { Caller-popped static link; ship -4, Coalition output -8, faction flags -9..-11, other outputs +8..+16. }
   begin
+{$IFDEF NATIVE_SHUMERCS}
+    case ControlStanding(Ship, Self, ScriptProbe) of
+{$ELSE}
     case Ship.CurrentStanding of
+{$ENDIF}
       ssDominator: DominatorsPresent := True;
       ssCoalitionMilitary, ssCoalitionActive: CoalitionPresent := True;
       ssCoalitionPassive: CoalitionLeaning := True;

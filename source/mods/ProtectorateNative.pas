@@ -21,7 +21,7 @@ function ProtectorateTextKey(const Key: WideString): WideString;
 implementation
 
 uses
-  Classes, SysUtils, Math,
+  Classes, SysUtils, Math, ProtectorateFaction,
   EC_Expression, EC_Str,
   GameScriptLibrary, NativeScriptLibrary, GameObjectRegistry,
   GR_Main, aGalaxy, aNormalShip, aGalaxyStruct, aShip, aPlayer, aScript, aScriptFun;
@@ -59,6 +59,7 @@ procedure ResetProtectorate;
 begin
   EnterCriticalSection(StateLock);
   try
+    ResetFaction;
     BountyDead := '';
     BountyAlive := '';
     AlivePercent := 150;
@@ -194,7 +195,7 @@ begin
   if Ship.ScriptShip = nil then
     Exit;
   Name := TScriptShip(Ship.ScriptShip).StateText;
-  if (Name = 'Protectorate') or (Pos('SubFactionProtectorate', Name) = 1) then
+  if ProtectorateName(Name) then
     Result := Protectorate
   else if (Pos('SubFactionRedAxes', Name) = 1) or (Pos('SubFactionAtlant', Name) = 1)
       or (Pos('SubFactionFaeyangelion', Name) = 1) then
@@ -682,7 +683,7 @@ begin
   Defer(LibraryPath, 'int,ProtPwChance');
   Defer(LibraryPath, 'int,ProtTerrName,str');
   Defer(LibraryPath, 'int,ProtTypeClear');
-  Defer(LibraryPath, 'int,ProtX28');
+  RegisterFactionImports(RanksPath, LibraryPath);
   Defer(LibraryPath, 'int,ProtTypeInit');
   Defer(LibraryPath, 'int,ProtTypeSet,int,int');
   Defer(LibraryPath, 'int,ProtOpInit');
@@ -732,14 +733,6 @@ begin
   Defer(LibraryPath, 'int,ProtStarHolders,dword');
   Defer(LibraryPath, 'int,ProtMercPick,dword,dword,int,int');
   Defer(LibraryPath, 'int,ProtFire,int');
-  Defer(RanksPath, 'int,ProtFactionChained');
-  Defer(RanksPath, 'int,ProtFactionInit');
-  Defer(RanksPath, 'int,ProtFactionRefresh');
-  Defer(RanksPath, 'int,ProtFactionWar');
-  Defer(RanksPath, 'int,ProtGuestSet,dword');
-  Defer(RanksPath, 'int,ProtKCSet,dword');
-  Defer(RanksPath, 'int,ProtStarCount,dword');
-  Defer(RanksPath, 'int,ProtStarPresence,dword');
 end;
 
 initialization

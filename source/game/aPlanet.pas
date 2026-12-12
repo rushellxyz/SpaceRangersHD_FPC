@@ -214,6 +214,7 @@ implementation
 uses
 {$IFDEF NATIVE_SHUMERCS}
   ProtectorateNative,
+  ProtectorateFaction,
   ShuMercsNative,
 {$ENDIF}
   GameDiagnostics,
@@ -2472,7 +2473,11 @@ begin
   Orbit.AngleDegrees := WrapHeadingDegrees(Orbit.AngleDegrees);
   if aGalaxy.Galaxy.SpecialSimulationMode <> 0 then
     Exit;
-  if (OwnerId <> oiUninhabited) and (CurrentStar.Status.CustomFaction <> '') then
+  if (OwnerId <> oiUninhabited) and (CurrentStar.Status.CustomFaction <> '')
+{$IFDEF NATIVE_SHUMERCS}
+      and not ProtectedGarrison(Self)
+{$ENDIF}
+      then
   begin
     if NextRandomUnitFloat(RandomState) < 0.7 then
       AdvanceInventionProgress;
@@ -2490,7 +2495,11 @@ begin
         TryTriggerEconomicEvent;
         UpdateMarketState;
         Inc(Money, Trunc(Population * 0.001));
-        if not IsMainPiratePlanet and not NoAutomaticShipSpawning then
+        if not IsMainPiratePlanet and not NoAutomaticShipSpawning
+{$IFDEF NATIVE_SHUMERCS}
+            and not ProtectedGarrison(Self)
+{$ENDIF}
+            then
         begin
           if CurrentStar.Constellation.Id <> 20 then
           begin
@@ -2540,7 +2549,11 @@ begin
           for I := Warriors.Count - 1 downto 0 do
           begin
             Ship := Warriors[I];
-            if (Ship.ScriptShip = nil) and (Ship.LiberationGroup = nil) and (Ship.CurrentPlanet = Self) then
+            if ((Ship.ScriptShip = nil)
+{$IFDEF NATIVE_SHUMERCS}
+                or ProtectorateDefender(Ship)
+{$ENDIF}
+                ) and (Ship.LiberationGroup = nil) and (Ship.CurrentPlanet = Self) then
             begin
               N := CurrentStar.Ships.IndexOf(Ship);
               if N >= 0 then
@@ -4919,7 +4932,16 @@ begin
 end;
 
 function TPlanet.BaseRelationToShip(Ship: TObject): TPercent;
+{$IFDEF NATIVE_SHUMERCS}
+var
+  OverrideRelation: Integer;
+{$ENDIF}
 begin
+{$IFDEF NATIVE_SHUMERCS}
+  OverrideRelation := FactionPlanetRelation(Self, Ship);
+  if OverrideRelation >= 0 then
+    Exit(OverrideRelation);
+{$ENDIF}
   if (GetPlayer <> nil)
       and (GetPlayer = Ship)
       and (GetPlayer.PirateRank = 7)

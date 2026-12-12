@@ -167,6 +167,17 @@ during binding. Optional save rebinding keeps the identity for diagnostics.
 
 ### DLL versions and native implementations
 
+See the [export inventory](docs/shumercs-exports.md) for each name.
+The mod archive and installed `Rangers.exe` have identical SHA-256
+`041e2e4eef742d75e7eb42b48757e6e537c630200976223b59151d88f3e81215`.
+Its PE timestamp and image size match the DLL probe. No separate
+pristine executable was identified for a binary diff. The native
+implementations follow the scripts, PE disassembly and FPC data model.
+No Windows image is executed by the port. In particular the original
+star and ship fields correspond to `TStar.Status.CustomFaction`,
+`TShip.CurrentStanding` and `TScriptShip.StateText`. The FPC host
+exposes the script's `StarHostileFaction` query directly.
+
 The audited Windows files are PE32 DLLs for i386. All three import
 `KERNEL32.dll` and `OLEAUT32.dll`. The former supplies process/module and
 memory protection functions, and the latter supplies BSTR allocation and
@@ -189,12 +200,23 @@ has these 20 undecorated exports.
   `ProtWarBarInit`, `ProtWarBarShow` and its alias `ProtWarBar`.
   The rank table holds 512 IDs, clamps ranks to 0–8 and supports updates and
   removal. The rank table and UI state are reset when a galaxy is destroyed.
-- Still require a port are `ProtFactionInit`, `ProtFactionRefresh`, `ProtFactionChained`,
-  `ProtFactionWar`, `ProtStarPresence`, `ProtStarCount`, `ProtKCSet`,
-  and `ProtGuestSet`. `ProtFactionInit` installs eight independently
-  tracked hooks. Its wrappers refresh effective war state and influence how
-  the engine handles faction presence and ship interactions. The script
-  combines this mask with hooks from `ProtX28` and expects 1023.
+- `ProtectorateFaction.pas` handles the other eight names, including a
+  partial implementation of `ProtFactionInit`. Hook bits 1 and 2 select
+  ship and planet diplomacy. Bit 128 uses `TStar.GetControlPresence`.
+  The separate `ProtX28` entry affects planet spawning and garrisons.
+  The Ranks image has **ten** hook bits, some overlapping with X28.
+  The script expects 1023 for full support. Returning the partial mask
+  can trigger the mod's warning. `ProtFactionChained` reports zero
+  chained Windows detours on a native build.
+- `ProtFactionWar` derives war from the exact hostile faction name on a
+  star, a ship with custom standing or the registered command ship.
+  `SubFactionProtectorate*` alone does not imply war. Refresh rescans
+  within a day. Count packs allies in the upper word and Coalition
+  ships in the lower word. Presence also tracks pirates, Dominators,
+  other custom factions, the player's party and business centers.
+  HQ and guest handles are weak references checked against IDs.
+  The mod script owns the durable state and must restore these bindings.
+  Native queries do not rewrite ship standing or mutate save layouts.
 
 `ProtRanksInit` at RVA `$1670` scans the Windows executable for four rank
 text routines and the rank-point query, then uses `VirtualProtect` and
@@ -250,8 +272,7 @@ side (actions 0 and 2–4). Other actions raise an explicit error.
 
 The scripts test `ProtReady()` using the size of `PlayerHQMainArray`
 (at least 12 sections) and `ProtPWState <> 2`. When this becomes true,
-`ProtDaily` can enter `ProtFactionSync`. This needs the eight Ranks hooks
-and two additional `ProtX28` hooks described above. In particular, a
+`ProtDaily` can enter `ProtFactionSync`. This needs the Ranks and `ProtX28` hooks described above. In particular, a
 constant success mask would leave faction war, star ownership and ship
 interaction rules inconsistent with the script. Further campaign paths
 also need military orders, operative management and map rendering.
@@ -279,7 +300,8 @@ of the Protectorate. Leave the mod files and DLL options unchanged.
 On Linux the 128-mod profile reached turn 304, reloaded the same seed
 and reached the star map and turn 306. The existing Voyager HQ save
 opened in the hangar at turn 9770. Taking off from that save exposed
-the outstanding `ProtDaily → ProtFactionSync → ProtFactionInit` call.
+a call to `ProtDaily → ProtFactionSync → ProtFactionInit`. With faction
+support enabled the next call reached `ProtOffInit`.
 The unmodded jump and resave passed in both configurations. Android
 ARM64 was cross-compiled and packaged. Device testing is outstanding.
 

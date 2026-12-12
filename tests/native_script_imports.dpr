@@ -12,6 +12,7 @@ uses
   Globals,
   GR_Main,
   aGalaxy,
+  aGalaxyStruct,
   aItem,
   aMyFunction,
   aPacket,
@@ -26,12 +27,13 @@ const
   CampaignPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Prot.dll';
   RanksPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Ranks.dll';
   RenovationPath = 'Mods\ShusRangers\ShuMercs\DATA\Script\ShuMercs_Renovation.dll';
-  Imports: array[0..42] of WideString = (
+  Imports: array[0..49] of WideString = (
     'ClearRank', 'CountRanks', 'SetRank', 'RemoveRank', 'RankVersion', 'FactionVersion', 'StarDays', 'DropHas', 'DropTake',
     'InitRanks', 'RankImages', 'LoadReset', 'TypeShow', 'PlanetFloor', 'WarInit', 'WarShow', 'WarBar', 'SetEmblem',
     'RenHQGuard', 'RenCanDock', 'ProtAltAdd', 'ProtAltCond', 'ProtAltOn', 'ProtAltOwn',
     'ProtSeriesSet', 'ProtEconNews', 'ProtCallBlock', 'ProtScoreMark', 'ProtSelfFollow', 'ProtTerrSet',
     'ProtTerrMode', 'ProtTerrHasDll', 'ProtBountyLine', 'ProtMercKill', 'ProtRelInit', 'ProtRelSet',
+    'ProtStarPresence', 'ProtStarCount', 'ProtFactionInit', 'ProtFactionRefresh', 'ProtFactionWar', 'ProtGuestSet', 'ProtKCSet',
     'RenKit', 'RenSquad', 'RenEmployer', 'ProtKill', 'ProtMapVersion', 'ProtExeOk', 'ProtArmyPlan'
   );
 
@@ -74,6 +76,76 @@ begin
     end;
   end;
   raise Exception.Create('Expected EScriptImportError for ' + UTF8Encode(Script));
+end;
+
+procedure TestFaction;
+var
+  Binding: TScriptShip;
+  Other: TShip;
+  PreviousGalaxy: TGalaxy;
+begin
+  PreviousGalaxy := Galaxy;
+  Galaxy := TGalaxy(TGalaxy.NewInstance);
+  Galaxy.Stars := TObjectList.Create;
+  Galaxy.Stars.Add(Star);
+  Binding := TScriptShip(TScriptShip.NewInstance);
+  Other := TShip(TShip.NewInstance);
+  try
+    Ship.ScriptShip := Binding;
+    Ship.CurrentStanding := ssCustom;
+    Ship.TypeId := stWarrior;
+    Ship.CurrentStar := Star;
+    Other.TypeId := stWarrior;
+    Other.CurrentStanding := ssCoalitionMilitary;
+    Other.CurrentStar := Star;
+    Star.Ships.Add(Ship);
+    Star.Ships.Add(Other);
+    Star.Status.CustomFaction := '';
+    Planet.OwnerId := oiHuman;
+    Player.TypeId := stRanger;
+    Player.CurrentStanding := ssCoalitionActive;
+    Binding.StateText := 'SubFactionProtectorateFixedStanding';
+    ExpectValue('ProtStarPresence(Star)', -1);
+    ExpectValue('ProtFactionInit() & 131', 131);
+    ExpectValue('ProtFactionRefresh()', 0);
+    ExpectValue('ProtStarCount(Star)', 65537);
+    ExpectValue('ProtStarPresence(Star)', 3);
+    Other.InHyperspace := True;
+    ExpectValue('ProtStarCount(Star)', 65536);
+    Other.InHyperspace := False;
+    Binding.StateText := 'Protectorate';
+    ExpectValue('ProtFactionRefresh()', 1);
+    Check(Player.RelationToShip(Other) = 0, 'Coalition becomes hostile during war');
+    Check(Player.RelationToShip(Ship) = 100, 'Protectorate is allied during war');
+    Scope.Add('Visitor', vkDword).SetDword(PtrUInt(Other));
+    ExpectValue('ProtGuestSet(Visitor)', 1);
+    Check(Player.RelationToShip(Other) = 100, 'Diplomatic guest');
+    ExpectValue('ProtGuestSet(0)', 0);
+    Check(Player.RelationToShip(Other) = 0, 'Guest exemption ended');
+    ExpectValue('StarCustomFaction(Star, "Protectorate") == ""', 1);
+    Check(Planet.RelationToShip(Player) = 100, 'Captured system welcomes player');
+    Binding.StateText := 'SubFactionProtectorate';
+    ExpectValue('ProtFactionRefresh()', 1);
+    Star.Status.CustomFaction := '';
+    ExpectValue('ProtFactionRefresh()', 0);
+    ExpectValue('ProtFactionWar()', 0);
+    Star.Ships.Remove(Ship);
+    Binding.StateText := 'Protectorate';
+    ExpectValue('ProtKCSet(Ship)', 1);
+    ExpectValue('ProtFactionWar()', 1);
+    ExpectValue('ProtKCSet(0)', 0);
+    ExpectValue('ProtFactionWar()', 0);
+    ExpectImportError('Value = ProtStarCount(Item);', 'Invalid object handle');
+  finally
+    Star.Ships.Clear;
+    Ship.ScriptShip := nil;
+    Other.FreeInstance;
+    Binding.FreeInstance;
+    Galaxy.Stars.Clear;
+    Galaxy.Stars.Free;
+    Galaxy.FreeInstance;
+    Galaxy := PreviousGalaxy;
+  end;
 end;
 
 begin
@@ -172,6 +244,13 @@ begin
         + 'ProtKill = ImportedFunction("ShuMercsHQProt", "ProtKill");'
         + 'ProtMapVersion = ImportedFunction("ShuMercsHQProt", "ProtMapVersion");'
         + 'ProtExeOk = ImportedFunction("ShuMercsHQProt", "ProtExeOk");'
+        + 'ProtStarPresence = ImportedFunction("ShuMercsHQRanks", "ProtStarPresence");'
+        + 'ProtStarCount = ImportedFunction("ShuMercsHQRanks", "ProtStarCount");'
+        + 'ProtFactionInit = ImportedFunction("ShuMercsHQRanks", "ProtFactionInit");'
+        + 'ProtFactionRefresh = ImportedFunction("ShuMercsHQRanks", "ProtFactionRefresh");'
+        + 'ProtFactionWar = ImportedFunction("ShuMercsHQRanks", "ProtFactionWar");'
+        + 'ProtGuestSet = ImportedFunction("ShuMercsHQRanks", "ProtGuestSet");'
+        + 'ProtKCSet = ImportedFunction("ShuMercsHQRanks", "ProtKCSet");'
         + 'ProtArmyPlan = ImportedFunction("ShuMercsHQProt", "ProtArmyPlan");'
         + 'PlanetFloor = ImportedFunction("ShuMercsRenDll", "RenPlanetFloor");',
         Scope);
@@ -360,6 +439,7 @@ begin
     ExpectImportError('Value = ImportedFunction("ShuMercsHQProt", "InvalidCampaignSignature");', 'signature argument count mismatch');
     ExpectImportError('Value = ProtArmyPlan(1,2,3,4,5);', 'Unimplemented campaign export: ShuMercsHQProt,ProtArmyPlan');
     ExpectImportError('Value = ImportedFunction("ShuMercsHQRanks", "UnknownFunction");', 'UnknownFunction');
+    TestFaction;
     ResetShuMercsNative;
     Check(RenovationOwnership(42) = '', 'Reset kit labels');
     Check(not ProtectorateEconomicNews and not ProtectorateScore and not ProtectorateSkipFollow, 'Reset galaxy switches');
