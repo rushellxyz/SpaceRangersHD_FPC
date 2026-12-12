@@ -1246,11 +1246,6 @@ begin
   Defer(LibraryPath, 'dword,ProtFleetPick,int,int');
   Defer(LibraryPath, 'dword,ProtFleetAdopt');
   Defer(LibraryPath, 'int,ProtRenKit,str,str,str');
-  Defer(LibraryPath, 'dword,ProtCivStray,int');
-  Defer(LibraryPath, 'dword,ProtCivGuest,int');
-  Defer(LibraryPath, 'dword,ProtCivAway,dword');
-  Defer(LibraryPath, 'int,ProtCivClear,dword');
-  Defer(LibraryPath, 'int,ProtCivKick,dword');
   Defer(LibraryPath, 'int,ProtFleetShopDaily');
   Defer(LibraryPath, 'int,ProtVideo,int');
   Defer(LibraryPath, 'int,ProtTerronLock,int');

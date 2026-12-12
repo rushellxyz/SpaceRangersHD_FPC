@@ -20,12 +20,13 @@ These are the named PE exports in the builds identified in [DEVELOPING.md](../DE
 
 ## ShuMercsHQ_Prot.dll
 
-### Pascal callback (72)
+### Pascal callback (77)
 
 `ProtAltAdd` `ProtAltCond` `ProtAltOn` `ProtAltOwn` `ProtArmyFree` `ProtArmyLand`
 `ProtArmyPlan` `ProtArmyPlanAdj` `ProtArmyPlanDest` `ProtArmyPlanInfo`
 `ProtArmyPlanNeed` `ProtArmyPlanPlanet` `ProtArmyPlanStar` `ProtArmyStray`
-`ProtAwardMedal` `ProtBountyLine` `ProtCallBlock` `ProtClanLeave` `ProtClanPeace`
+`ProtAwardMedal` `ProtBountyLine` `ProtCallBlock` `ProtCivAway` `ProtCivClear`
+`ProtCivGuest` `ProtCivKick` `ProtCivStray` `ProtClanLeave` `ProtClanPeace`
 `ProtDropBoxOn` `ProtEconNews` `ProtExeOk` `ProtFire` `ProtFrontDist` `ProtGhostFix`
 `ProtGroupInfo` `ProtHQCatch` `ProtHullInit` `ProtHullKind` `ProtInvestOff` `ProtKill`
 `ProtMapInit` `ProtMapVersion` `ProtMercKill` `ProtNewsInit` `ProtNewsMute`
@@ -37,10 +38,9 @@ These are the named PE exports in the builds identified in [DEVELOPING.md](../DE
 `ProtTerrMode` `ProtTerrName` `ProtTerrSet` `ProtTruceSweep` `ProtTypeClear`
 `ProtTypeInit` `ProtTypeSet` `ProtWbAtk` `ProtX28`
 
-### Deferred (30)
+### Deferred (25)
 
-`ProtBigOwn` `ProtCamo` `ProtCivAway` `ProtCivClear` `ProtCivGuest` `ProtCivKick`
-`ProtCivStray` `ProtDom` `ProtFleetAdopt` `ProtFleetInit` `ProtFleetPick`
+`ProtBigOwn` `ProtCamo` `ProtDom` `ProtFleetAdopt` `ProtFleetInit` `ProtFleetPick`
 `ProtFleetShopDaily` `ProtKellerMortal` `ProtMercPick` `ProtPwAdd` `ProtPwAddTo`
 `ProtPwBegin` `ProtPwChance` `ProtPwClear` `ProtPwRatio` `ProtPwStar` `ProtPwUnits`
 `ProtRenKit` `ProtShipStrength` `ProtShotArm` `ProtShotInit` `ProtSpaceWin`

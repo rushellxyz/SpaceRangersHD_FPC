@@ -390,6 +390,16 @@ The initial read after load requests the script's fallback scan.
 and affect random hull selection. The other shipyard and shop paths
 have not been verified against the DLL.
 
+### Civilian evacuation
+
+`ProtCivStray` finds unscripted transports whose inhabited home is in
+the player's territory. `ProtCivAway` reassigns the nearest eligible home
+and updates both population counters. `ProtCivGuest` instead looks for
+visiting transports threatening the faction or attempting to land.
+`ProtCivClear` clears an order and `ProtCivKick` orders departure. The
+script handles grounded ships separately. Tests use FPC movement paths,
+a protected ship, a marked planet, home reassignment and a jump order.
+
 ### Offensive groups
 
 `ProtectorateOffensive.pas` maps `ProtOffNew`, `ProtOffAdd`, `ProtOffStart`,
@@ -443,6 +453,17 @@ A second restart loaded that save and reached turn 9792. Neither the
 original save nor the scripts needed editing. This exercises the
 `ProtReady` branch of `g_ProtOnLoad`. It does not establish late-game
 parity. The unmodded jump and resave also passed (309 to 312).
+A separate instrumented Linux build used a copy of Voyager at 9792.
+It called the original HQ script via the interpreter, in the turn thread.
+At 9793 `ProtFactionActivate(1)` and `ProtStarMakeOurs` added system 42.
+At 9794 `ProtDipCoalWar("Refuse")` changed mode 1 to 2 and the star's
+custom faction to Protectorate. After restarting with the 9794 TurnSave,
+the first turn still reported war, one territory and the same faction.
+`ProtDipCoalPeace(0)` at 9796 returned to mode 1 and cleared the hostile
+faction while retaining the territory. The game quicksaved at 9799 both
+with and without a restart. The test bypassed the story prerequisites
+by calling script functions. It does not verify the full quest line.
+
 Running profiles concurrently can produce a save-sync port warning.
 
 ## Formatting

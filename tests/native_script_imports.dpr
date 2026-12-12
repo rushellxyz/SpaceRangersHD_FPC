@@ -7,6 +7,7 @@ uses
   EC_BlockPar,
   EC_Buf,
   aGroup,
+  aPath,
   aConst,
   aRanger,
   aRuins,
@@ -34,7 +35,7 @@ const
   CampaignPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Prot.dll';
   RanksPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Ranks.dll';
   RenovationPath = 'Mods\ShusRangers\ShuMercs\DATA\Script\ShuMercs_Renovation.dll';
-  Imports: array[0..101] of WideString = (
+  Imports: array[0..106] of WideString = (
     'ClearRank', 'CountRanks', 'SetRank', 'RemoveRank', 'RankVersion', 'FactionVersion', 'StarDays', 'DropHas', 'DropTake',
     'InitRanks', 'RankImages', 'LoadReset', 'TypeShow', 'PlanetFloor', 'WarInit', 'WarShow', 'WarBar', 'SetEmblem',
     'RenHQGuard', 'RenCanDock', 'ProtAltAdd', 'ProtAltCond', 'ProtAltOn', 'ProtAltOwn',
@@ -52,6 +53,7 @@ const
     'ProtGroupInfo', 'ProtHullInit', 'ProtHullKind',
     'ProtFrontDist', 'ProtQuestsFail',
     'ProtClanLeave', 'ProtInvestOff', 'ProtProgOff', 'ProtRCWinBlock', 'ProtPwChance',
+    'ProtCivAway', 'ProtCivClear', 'ProtCivGuest', 'ProtCivStray', 'ProtCivKick',
     'RenKit', 'RenSquad', 'RenEmployer', 'ProtKill', 'ProtMapVersion', 'ProtExeOk', 'ProtArmyPlan'
   );
 
@@ -443,6 +445,70 @@ begin
   end;
 end;
 
+procedure TestCivilian;
+var
+  Transport: TShip;
+  Outside: TStar;
+  Destination: TPlanet;
+begin
+  Outside := TStar.Create;
+  Destination := TPlanet(TPlanet.NewInstance);
+  Transport := TShip(TShip.NewInstance);
+  Transport.MovementPath := TSPath.Create;
+  try
+    Star.Id := 51;
+    Outside.Id := 52;
+    Outside.Position.X := 10;
+    Star.Planets.Add(Planet);
+    Outside.Planets.Add(Destination);
+    Destination.OwnerId := oiHuman;
+    Destination.CurrentStar := Outside;
+    Planet.CurrentStar := Star;
+    Planet.HomeTransportCount := 1;
+    Transport.TypeId := stTransport;
+    Transport.HomePlanet := Planet;
+    Transport.CurrentStar := Star;
+    Transport.Speed := 500;
+    SetLength(Star.StarDistances, 1);
+    Star.StarDistances[0].Star := Outside;
+    Star.Ships.Add(Transport);
+    Scope.Add('Transport', vkDword).SetDword(PtrUInt(Transport));
+    ExpectValue('ProtTerrSet("51")', 1);
+    Transport.ScriptShip := Ship.ScriptShip;
+    ExpectValue('ProtCivStray(0) == 0', 1);
+    Transport.ScriptShip := nil;
+    ExpectValue('ProtCivStray(0) == Transport', 1);
+    Destination.CustomFaction := 'SubFactionProtectorate';
+    ExpectValue('ProtCivAway(Transport) == 0', 1);
+    Destination.CustomFaction := '';
+    ExpectValue('ProtCivAway(Transport) != 0', 1);
+    Check((Planet.HomeTransportCount = 0) and (Destination.HomeTransportCount = 1)
+        and (Transport.HomePlanet = Destination), 'Civilian resettlement');
+    ExpectValue('ProtCivStray(0) == 0', 1);
+    ExpectValue('ProtCivGuest(0) == 0', 1);
+    Transport.Order := soLand;
+    Transport.OrderTarget := Planet;
+    ExpectValue('ProtCivGuest(0) == Transport', 1);
+    ExpectValue('ProtCivClear(Transport)', 1);
+    Check(Transport.Order = soNone, 'Transport order cleared');
+    Transport.EnemyShip := Player;
+    ExpectValue('ProtCivGuest(0) == Transport', 1);
+    ExpectValue('ProtCivKick(Transport)', 1);
+    Check((Transport.EnemyShip = nil) and (Transport.Order = soJump) and (Transport.OrderTarget = Outside), 'Guest departure');
+    ExpectValue('ProtCivGuest(0) == 0', 1);
+    ExpectValue('ProtTerrSet("")', 0);
+  finally
+    Star.StarDistances := nil;
+    Star.Planets.Clear;
+    Star.Ships.Clear;
+    Outside.Planets.Clear;
+    Transport.MovementPath.Free;
+    Transport.FreeInstance;
+    Destination.FreeInstance;
+    Outside.Free;
+  end;
+end;
+
 procedure TestArmy;
 var
   Enemy, Interior: TStar;
@@ -640,6 +706,12 @@ begin
     TestRenovation;
     TestTerritory;
     TestArmy;
+    InitializePathNodePool;
+    try
+      TestCivilian;
+    finally
+      FinalizePathNodePool;
+    end;
     TestLootAndGarrison;
     TestOffensive;
     TestSideSwitch;
@@ -811,6 +883,11 @@ begin
         + 'ProtProgOff = ImportedFunction("ShuMercsHQProt", "ProtProgOff");'
         + 'ProtRCWinBlock = ImportedFunction("ShuMercsHQProt", "ProtRCWinBlock");'
         + 'ProtPwChance = ImportedFunction("ShuMercsHQProt", "ProtPwChance");'
+        + 'ProtCivAway = ImportedFunction("ShuMercsHQProt", "ProtCivAway");'
+        + 'ProtCivClear = ImportedFunction("ShuMercsHQProt", "ProtCivClear");'
+        + 'ProtCivGuest = ImportedFunction("ShuMercsHQProt", "ProtCivGuest");'
+        + 'ProtCivStray = ImportedFunction("ShuMercsHQProt", "ProtCivStray");'
+        + 'ProtCivKick = ImportedFunction("ShuMercsHQProt", "ProtCivKick");'
         + 'ProtArmyPlan = ImportedFunction("ShuMercsHQProt", "ProtArmyPlan");'
         + 'PlanetFloor = ImportedFunction("ShuMercsRenDll", "RenPlanetFloor");',
         Scope);

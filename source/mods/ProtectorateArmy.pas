@@ -12,7 +12,7 @@ implementation
 
 uses
   Math, SysUtils, EC_Expression, GameObjectRegistry, GameScriptLibrary, NativeScriptLibrary,
-  aGalaxy, aGalaxyStruct, aPlanet, aShip, ProtectorateFaction, ProtectorateNative;
+  aGalaxy, aGalaxyStruct, aPlanet, aPlayer, aShip, ProtectorateFaction, ProtectorateNative;
 
 type
   TArmyEntry = record
@@ -54,6 +54,12 @@ begin
   Result := Planet.Warriors.Count;
 end;
 
+function ExternalStar(Origin, Other: TStar): Boolean;
+begin
+  Result := (Other <> nil) and (Other <> Origin) and ((Other.Constellation = nil) or (Other.Constellation.Id <> 20))
+      and not TerritoryContains(Other.Id);
+end;
+
 function FrontDistance(Star: TStar): Integer;
 var
   J: Integer;
@@ -66,8 +72,7 @@ begin
   for J := 0 to High(Star.StarDistances) do
   begin
     Other := Star.StarDistances[J].Star;
-    if (Other = nil) or (Other = Star) or ((Other.Constellation <> nil) and (Other.Constellation.Id = 20))
-        or TerritoryContains(Other.Id) then
+    if not ExternalStar(Star, Other) then
       Continue;
     Exit(Star.StarDistances[J].Distance);
   end;
@@ -250,6 +255,142 @@ begin
     raise EScriptImportError.Create(UnicodeString('Invalid object handle (expected TShip)'));
 end;
 
+function Civilian(Ship: TShip): Boolean;
+begin
+  Result := (Ship <> nil) and (Ship.TypeId = stTransport) and (Ship.ScriptShip = nil) and not Ship.DestroyQueued;
+end;
+
+function LocalTransport(Ship: TShip): Boolean;
+var
+  Home: TPlanet;
+begin
+  Home := Ship.HomePlanet;
+  Result := (Home <> nil) and (Home.OwnerId in [oiMaloc..oiGaal]) and (Home.CurrentStar <> nil)
+      and TerritoryContains(Home.CurrentStar.Id);
+end;
+
+function AttacksProtectorate(Ship: TShip): Boolean;
+begin
+  Result := (Ship.EnemyShip <> nil) and ((Ship.EnemyShip = GetPlayer) or ProtectorateShip(Ship.EnemyShip));
+end;
+
+procedure FindTransport(Args: array of TVarEC; Guest: Boolean);
+var
+  I, J, Index: Integer;
+  Star: TStar;
+  Ship: TShip;
+begin
+  Args[0].SetDword(0);
+  Index := Args[1].GetInt;
+  if (Galaxy = nil) or (Index < 0) then
+    Exit;
+  for I := 0 to Galaxy.Stars.Count - 1 do
+  begin
+    Star := Galaxy.Stars[I];
+    if Guest and not TerritoryContains(Star.Id) then
+      Continue;
+    for J := 0 to Star.Ships.Count - 1 do
+    begin
+      Ship := Star.Ships[J];
+      if not Civilian(Ship) or (LocalTransport(Ship) = Guest) then
+        Continue;
+      if Guest then
+      begin
+        if (Ship.CurrentPlanet <> nil) or Ship.InHyperspace then
+          Continue;
+        if not AttacksProtectorate(Ship) and not ((Ship.Order = soLand) and (Star.Planets.IndexOf(Ship.OrderTarget) >= 0)) then
+          Continue;
+      end;
+      if Index = 0 then
+      begin
+        Args[0].SetDword(PtrUInt(Ship));
+        Exit;
+      end;
+      Dec(Index);
+    end;
+  end;
+end;
+
+procedure CivGuest(Args: array of TVarEC; Code: TCodeEC);
+begin
+  FindTransport(Args, True);
+end;
+
+procedure CivStray(Args: array of TVarEC; Code: TCodeEC);
+begin
+  FindTransport(Args, False);
+end;
+
+procedure CivClear(Args: array of TVarEC; Code: TCodeEC);
+var
+  Ship: TShip;
+begin
+  Ship := CheckedShip(Args[1].GetDword);
+  Args[0].SetInt(Ord(Civilian(Ship)));
+  if Civilian(Ship) and not Ship.InHyperspace then
+    Ship.OrderNone(False);
+end;
+
+procedure CivKick(Args: array of TVarEC; Code: TCodeEC);
+var
+  Ship: TShip;
+  I: Integer;
+  Target: TStar;
+begin
+  Args[0].SetInt(0);
+  Ship := CheckedShip(Args[1].GetDword);
+  if not Civilian(Ship) or Ship.InHyperspace or (Ship.CurrentPlanet <> nil) or (Ship.CurrentStar = nil) then
+    Exit;
+  if AttacksProtectorate(Ship) then
+    Ship.EnemyShip := nil;
+  for I := 0 to High(Ship.CurrentStar.StarDistances) do
+  begin
+    Target := Ship.CurrentStar.StarDistances[I].Star;
+    if not ExternalStar(Ship.CurrentStar, Target) then
+      Continue;
+    Ship.OrderJump(Target, False);
+    Args[0].SetInt(1);
+    Exit;
+  end;
+end;
+
+procedure CivAway(Args: array of TVarEC; Code: TCodeEC);
+var
+  Ship: TShip;
+  I, J: Integer;
+  Home, Target: TStar;
+  Planet: TPlanet;
+begin
+  Args[0].SetDword(0);
+  Ship := CheckedShip(Args[1].GetDword);
+  if not Civilian(Ship) or (Ship.HomePlanet = nil) then
+    Exit;
+  Home := Ship.HomePlanet.CurrentStar;
+  if Home = nil then
+    Exit;
+  for I := 0 to High(Home.StarDistances) do
+  begin
+    Target := Home.StarDistances[I].Star;
+    if not ExternalStar(Home, Target) or (Target.Status.CustomFaction <> '') then
+      Continue;
+    for J := 0 to Target.Planets.Count - 1 do
+    begin
+      Planet := Target.Planets[J];
+      if not (Planet.OwnerId in [oiMaloc..oiGaal]) or (Pos('Protectorate', Planet.CustomFaction) > 0) then
+        Continue;
+      Dec(Ship.HomePlanet.HomeTransportCount);
+      Inc(Planet.HomeTransportCount);
+      Ship.HomePlanet := Planet;
+      if not Ship.InHyperspace then
+      begin
+        Ship.OrderNone(False);
+        Args[0].SetDword(PtrUInt(Planet));
+      end;
+      Exit;
+    end;
+  end;
+end;
+
 procedure ArmyFree(Args: array of TVarEC; Code: TCodeEC);
 var
   Ship: TShip;
@@ -312,6 +453,11 @@ end;
 
 procedure RegisterArmyImports(const Path: WideString);
 begin
+  RegisterNativeScriptFunction(Path, 'dword,ProtCivAway,dword', @CivAway);
+  RegisterNativeScriptFunction(Path, 'int,ProtCivClear,dword', @CivClear);
+  RegisterNativeScriptFunction(Path, 'dword,ProtCivGuest,int', @CivGuest);
+  RegisterNativeScriptFunction(Path, 'dword,ProtCivStray,int', @CivStray);
+  RegisterNativeScriptFunction(Path, 'int,ProtCivKick,dword', @CivKick);
   RegisterNativeScriptFunction(Path, 'int,ProtFrontDist,dword', @FrontDist);
   RegisterNativeScriptFunction(Path, 'int,ProtArmyPlan,int,int,int,int,int', @ArmyPlan);
   RegisterNativeScriptFunction(Path, 'dword,ProtArmyPlanStar,int', @PlanStar);
