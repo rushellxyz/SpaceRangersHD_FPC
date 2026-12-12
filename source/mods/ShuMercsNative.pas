@@ -10,6 +10,12 @@ function RenovationKitStorage(Flag: Byte; Location: TObject): Boolean;
 function RenovationShipLabel(Ship: TObject): WideString;
 function RenovationBlocksDocking(const StationType: WideString; Ship: TObject): Boolean;
 function RenovationCargoReserve(Ship: TObject; Desired: Integer): Integer;
+function RenovationDisabled(Station: TObject): Boolean;
+function RenovationStationAccess(Station, Visitor: TObject): Boolean;
+function RenovationStationCaption(Station: TObject): WideString;
+procedure RenovationMovement(Ship: TObject);
+function RenovationRelocating(Station: TObject): Boolean;
+procedure RenovationPlayerDay;
 procedure ConfigureRenovation(Enabled: Boolean);
 procedure ResetShuMercsNative;
 function ProtectorateRankTextKey(ShipId: Cardinal; const Field: WideString; NextRank: Boolean = False): WideString;
@@ -30,13 +36,14 @@ uses
   EC_Expression,
   GameObjectRegistry,
   GameScriptLibrary,
-  GR_Main,
+  Globals, GlobalsV, GR_Main,
   NativeScriptLibrary,
   aGalaxy,
   aItem,
   aPlanet,
   aPlayer,
   aRuins,
+  aScriptFun,
   aShip;
 
 const
@@ -71,6 +78,16 @@ var
   EmployerId: Cardinal;
   FloorPlanet: TPlanet;
   FloorPlanetId: Cardinal;
+  WatchMode, WatchTurn: Integer;
+  LastStar, SpyId, RelocationId: Cardinal;
+  SpyTarget: TShip;
+  SpyInterrupted: Boolean;
+  OpenStation, SabotageCount: Integer;
+  SabotageDefault: WideString;
+  Sabotaged: array[0..31] of record
+    Id, UntilTurn: Integer;
+    Caption: WideString;
+  end;
 
 procedure ConfigureRenovation(Enabled: Boolean);
 begin
@@ -79,6 +96,15 @@ end;
 
 procedure ResetRenovationState;
 begin
+  WatchMode := 0;
+  WatchTurn := -1;
+  LastStar := 0;
+  SpyTarget := nil;
+  SpyInterrupted := False;
+  RelocationId := 0;
+  SabotageCount := 0;
+  OpenStation := 0;
+  SabotageDefault := '';
   SquadCount := 0;
   SquadLabel := '';
   Employer := nil;
@@ -529,6 +555,228 @@ begin
   end;
 end;
 
+const
+  SabotageHooks = $200; // station targeting, CanDock and CheckDockingPermission
+
+procedure Sabotage(Args: array of TVarEC; Code: TCodeEC);
+var
+  StationId, UntilTurn, I: Integer;
+begin
+  StationId := Args[1].GetInt;
+  UntilTurn := Args[2].GetInt;
+  Args[0].SetInt(SabotageHooks);
+  if StationId = 0 then
+  begin
+    SabotageCount := 0;
+    SabotageDefault := Copy(Args[3].GetString, 1, 255);
+    Exit;
+  end;
+  I := 0;
+  while (I < SabotageCount) and (Sabotaged[I].Id <> StationId) do
+    Inc(I);
+  if UntilTurn <= 0 then
+  begin
+    if I < SabotageCount then
+    begin
+      Dec(SabotageCount);
+      Sabotaged[I] := Sabotaged[SabotageCount];
+    end;
+    Exit;
+  end;
+  if I = Length(Sabotaged) then
+    raise EScriptImportError.Create(UnicodeString('RenSab station limit exceeded'));
+  if I = SabotageCount then
+    Inc(SabotageCount);
+  Sabotaged[I].Id := StationId;
+  Sabotaged[I].UntilTurn := UntilTurn;
+  Sabotaged[I].Caption := Copy(Args[3].GetString, 1, 63);
+end;
+
+procedure SabotageOpen(Args: array of TVarEC; Code: TCodeEC);
+begin
+  OpenStation := Args[1].GetInt;
+  Args[0].SetInt(SabotageHooks);
+end;
+
+function RenovationStationAccess(Station, Visitor: TObject): Boolean;
+begin
+  Result := (OpenStation > 0) and (Visitor <> nil) and (Visitor = GetPlayer) and (Station is TRuins)
+      and (TRuins(Station).Id = OpenStation) and not TRuins(Station).NoLanding and TRuins(Station).InNormalSpace;
+end;
+
+function RenovationDisabled(Station: TObject): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if (SabotageCount = 0) or (Galaxy = nil) or not (Station is TRuins) then
+    Exit;
+  for I := 0 to SabotageCount - 1 do
+    if Sabotaged[I].Id = TRuins(Station).Id then
+    begin
+      if Galaxy.CurrentTurn < Sabotaged[I].UntilTurn then
+        Exit(True);
+      TRuins(Station).NoLanding := False;
+      Dec(SabotageCount);
+      Sabotaged[I] := Sabotaged[SabotageCount];
+      Exit;
+    end;
+end;
+
+function RenovationStationCaption(Station: TObject): WideString;
+var
+  I: Integer;
+begin
+  Result := '';
+  if (SabotageCount = 0) or (Galaxy = nil) or not (Station is TRuins) then
+    Exit;
+  for I := 0 to SabotageCount - 1 do
+    if (Sabotaged[I].Id = TRuins(Station).Id) and (Galaxy.CurrentTurn < Sabotaged[I].UntilTurn) then
+    begin
+      Result := Sabotaged[I].Caption;
+      if Result = '' then
+        Result := SabotageDefault;
+      Exit;
+    end;
+end;
+
+procedure Watch(Args: array of TVarEC; Code: TCodeEC);
+var
+  Star: TStar;
+begin
+  Star := TStar(CheckedObject(Args[2].GetDword, TStar));
+  WatchMode := Args[1].GetInt and 3;
+  if Star <> nil then
+    LastStar := Star.Id;
+  Args[0].SetInt(1);
+end;
+
+// The Windows rank line routes action 54 to g_RenArrive and 55 to
+// g_RenTick. Dispatch only to ShuMercs to avoid unrelated mod actions.
+procedure RunWatchEvent(const Name: WideString; Star: TStar);
+var
+  Args: array of TVarEC;
+  I: Integer;
+begin
+  SetLength(Args, 3 + Ord(Star <> nil));
+  try
+    for I := 0 to High(Args) do
+      Args[I] := TVarEC.Create(vkEmpty);
+    Args[1].SetString('Mod_ShuMercs');
+    Args[2].SetString(Name);
+    if Star <> nil then
+      Args[3].SetDword(PtrUInt(Star));
+    SF_RunFunctionFromScript(Args, nil);
+  finally
+    for I := 0 to High(Args) do
+      Args[I].Free;
+  end;
+end;
+
+procedure RenovationPlayerDay;
+var
+  Star: TStar;
+begin
+  if (WatchMode = 0) or (GetPlayer = nil) or (Galaxy = nil) or (Galaxy.CurrentTurn = WatchTurn) then
+    Exit;
+  WatchTurn := Galaxy.CurrentTurn;
+  Star := GetPlayer.CurrentStar;
+  if ((WatchMode and 1) <> 0) and (Star <> nil) and not GetPlayer.InHyperspace and (LastStar <> Star.Id) then
+  begin
+    LastStar := Star.Id;
+    RunWatchEvent('RenArrive', Star);
+  end;
+  if (WatchMode and 2) <> 0 then
+    RunWatchEvent('RenTick', nil);
+end;
+
+function RenovationRelocating(Station: TObject): Boolean;
+begin
+  Result := (RelocationId <> 0) and (Station is TRuins) and (TRuins(Station).Id = RelocationId);
+end;
+
+procedure Relocate(Args: array of TVarEC; Code: TCodeEC);
+begin
+  Args[0].SetInt(0);
+  case Args[1].GetInt of
+    1:
+    begin
+      RelocationId := Args[2].GetInt;
+      Args[0].SetInt(1);
+    end;
+    2:
+      if (GetPlayer <> nil) and RenovationRelocating(GetPlayer.DockedTo) and (CurrentScreenId = screenRuinsTalk)
+          and (RuinsTalkScreen <> nil) then
+      begin
+        RuinsTalkScreen.DepartWithStation(2);
+        Args[0].SetInt(1);
+      end;
+  end;
+end;
+
+// The mod explicitly assigns a ship pointer to an int before invoking
+// RenSpy. Resolve that value only against ships owned by the current
+// galaxy. Never dereference a truncated address or guess between matches.
+function SpyShip(Token: Cardinal): TShip;
+var
+  I, J: Integer;
+  Star: TStar;
+
+  procedure Consider(Ship: TShip);
+  begin
+    if (Ship = nil) or (Cardinal(PtrUInt(Ship)) <> Token) then
+      Exit;
+    if (Result <> nil) and (Result <> Ship) then
+      raise EScriptImportError.Create(UnicodeString('Ambiguous ship token in RenSpy'));
+    Result := Ship;
+  end;
+
+begin
+  Result := nil;
+  if Token = 0 then
+    Exit;
+  if Galaxy <> nil then
+  begin
+    for I := 0 to Galaxy.Stars.Count - 1 do
+    begin
+      Star := Galaxy.Stars[I];
+      for J := 0 to Star.Ships.Count - 1 do
+        Consider(Star.Ships[J]);
+    end;
+    if Galaxy.ShipsInTransit <> nil then
+      for I := 0 to Galaxy.ShipsInTransit.Count - 1 do
+        Consider(Galaxy.ShipsInTransit[I]);
+  end;
+  if Result = nil then
+    raise EScriptImportError.Create(UnicodeString('Unknown ship token in RenSpy'));
+end;
+
+procedure Spy(Args: array of TVarEC; Code: TCodeEC);
+begin
+  if Args[1].GetInt = 1 then
+  begin
+    SpyTarget := SpyShip(Cardinal(Args[2].GetInt));
+    if SpyTarget <> nil then
+      SpyId := SpyTarget.Id;
+    SpyInterrupted := False;
+  end;
+  Args[0].SetInt(Ord(not SpyInterrupted));
+  if Args[1].GetInt = 2 then
+    SpyInterrupted := False;
+end;
+
+procedure RenovationMovement(Ship: TObject);
+var
+  Player: TPlayer;
+begin
+  if (SpyTarget = nil) or (Ship <> SpyTarget) or SpyInterrupted or (SpyTarget.Id <> SpyId) then
+    Exit;
+  Player := GetPlayer;
+  SpyInterrupted := (Player = nil) or (Player.CurrentStar <> SpyTarget.CurrentStar)
+      or Player.InHyperspace or SpyTarget.InHyperspace
+      or (Sqr(Player.Position.X - SpyTarget.Position.X) + Sqr(Player.Position.Y - SpyTarget.Position.Y) > 40000);
+end;
+
 procedure HQGuard(Args: array of TVarEC; Code: TCodeEC);
 begin
   // These rules stay installed across RenLoadReset, until galaxy teardown.
@@ -691,6 +939,11 @@ initialization
   RegisterNativeScriptFunction(RenovationLibrary, 'int,RenKit,str,str,str', @SetKit);
   RegisterNativeScriptFunction(RenovationLibrary, 'int,RenSquad,int,dword,str', @SetSquad);
   RegisterNativeScriptFunction(RenovationLibrary, 'int,RenEmployer,dword,str', @SetEmployer);
+  RegisterNativeScriptFunction(RenovationLibrary, 'int,RenSab,int,int,str', @Sabotage);
+  RegisterNativeScriptFunction(RenovationLibrary, 'int,RenSabOpen,int', @SabotageOpen);
+  RegisterNativeScriptFunction(RenovationLibrary, 'int,RenWatch,int,dword', @Watch);
+  RegisterNativeScriptFunction(RenovationLibrary, 'int,RenSpy,int,int', @Spy);
+  RegisterNativeScriptFunction(RenovationLibrary, 'int,RenReloc,int,int', @Relocate);
   RegisterNativeScriptFunction(RenovationLibrary, 'int,RenHQGuard,int', @HQGuard);
   RegisterNativeScriptFunction(RenovationLibrary, 'int,RenCanDock,dword', @CanDock);
   RegisterNativeScriptFunction(RenovationLibrary, 'int,RenStarDays,dword', @StarDays);

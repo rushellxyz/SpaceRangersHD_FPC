@@ -8,6 +8,7 @@ uses
   EC_Buf,
   aGroup,
   aRanger,
+  aRuins,
   ProtectorateCampaign,
   ProtectorateOffensive,
   EC_Data,
@@ -32,7 +33,7 @@ const
   CampaignPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Prot.dll';
   RanksPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Ranks.dll';
   RenovationPath = 'Mods\ShusRangers\ShuMercs\DATA\Script\ShuMercs_Renovation.dll';
-  Imports: array[0..75] of WideString = (
+  Imports: array[0..80] of WideString = (
     'ClearRank', 'CountRanks', 'SetRank', 'RemoveRank', 'RankVersion', 'FactionVersion', 'StarDays', 'DropHas', 'DropTake',
     'InitRanks', 'RankImages', 'LoadReset', 'TypeShow', 'PlanetFloor', 'WarInit', 'WarShow', 'WarBar', 'SetEmblem',
     'RenHQGuard', 'RenCanDock', 'ProtAltAdd', 'ProtAltCond', 'ProtAltOn', 'ProtAltOwn',
@@ -44,6 +45,7 @@ const
     'ProtOwnBadge', 'ProtDropBoxOn', 'ProtGhostFix',
     'ProtMapInit', 'ProtTerrName', 'ProtTypeInit', 'ProtTypeSet', 'ProtTypeClear',
     'ProtStRelFix', 'ProtStarHolders', 'ProtNstMode', 'ProtWbAtk',
+    'RenSab', 'RenSabOpen', 'RenWatch', 'RenReloc', 'RenSpy',
     'RenKit', 'RenSquad', 'RenEmployer', 'ProtKill', 'ProtMapVersion', 'ProtExeOk', 'ProtArmyPlan'
   );
 
@@ -194,6 +196,79 @@ begin
     Ranger.FreeInstance;
     Binding.FreeInstance;
     Galaxy.Rangers.Free;
+  end;
+end;
+
+procedure TestRenovation;
+var
+  Station: TRuins;
+  Response: WideString;
+  Gun: TWeapon;
+begin
+  Station := TRuins(TRuins.NewInstance);
+  Gun := TWeapon(TWeapon.NewInstance);
+  try
+    Station.Id := 703;
+    Station.TypeId := rstDominion;
+    Station.CurrentStar := Star;
+    Scope.Add('Base', vkDword).SetDword(PtrUInt(Station));
+    Galaxy.CurrentTurn := 401;
+    ExpectValue('RenSab(-1,0,"") & 512', 512);
+    ExpectValue('RenSabOpen(703)', 512);
+    Player.EnemyShip := Station;
+    Check(Station.CanDock(Player), 'Sabotage mission entry');
+    Check(Station.CheckDockingPermission(Player, Response) and (Response = ''), 'Matching docking response');
+    Check(not RenovationStationAccess(Station, Ship), 'Exception only for player');
+    ExpectValue('RenSabOpen(0)', 512);
+    Check(not Station.CanDock(Player), 'Ordinary enemy access restored');
+    ExpectValue('RenSab(0,0,"Disabled")', 512);
+    ExpectValue('RenSab(703,411,"")', 512);
+    Check(RenovationStationCaption(Station) = 'Disabled', 'Default station caption');
+    ExpectValue('RenSab(703,412,"EMP")', 512);
+    Station.NoLanding := True;
+    Station.WeaponCount := 1;
+    Station.Weapons[1] := Gun;
+    Gun.Target := Player;
+    Galaxy.CurrentTurn := 411;
+    Station.AssignWeaponTargetsInStar;
+    Check((Gun.Target = nil) and Station.NoLanding and (RenovationStationCaption(Station) = 'EMP'), 'Station disabled');
+    ExpectValue('LoadReset(0)', 1);
+    Check(not RenovationDisabled(Station), 'Save reload clears the transient station list');
+    ExpectValue('RenSab(703,412,"EMP")', 512);
+    Galaxy.CurrentTurn := 412;
+    Check(not RenovationDisabled(Station) and not Station.NoLanding, 'Sabotage expired and landing restored');
+    ExpectValue('RenReloc(1,703)', 1);
+    Check(RenovationRelocating(Station), 'Station travel selected by id');
+    ExpectValue('RenReloc(2,0)', 0);
+    ExpectValue('RenReloc(1,0)', 1);
+    Check(not RenovationRelocating(Station), 'Travel reset');
+    Star.Ships.Add(Ship);
+    Player.CurrentStar := Star;
+    Player.Position.X := 0;
+    Player.Position.Y := 0;
+    Ship.Position.Y := 0;
+    Ship.Position.X := 200;
+    ExpectValue('RenWatch(1,Star)', 1);
+    RenovationPlayerDay;
+    ExpectValue('RenWatch(0,0)', 1);
+    ExpectValue('RenSpy(1,Ship)', 1);
+    RenovationMovement(Ship);
+    ExpectValue('RenSpy(3,0)', 1);
+    Ship.Position.X := 201;
+    RenovationMovement(Ship);
+    Ship.Position.X := 10;
+    RenovationMovement(Ship);
+    ExpectValue('RenSpy(3,0)', 0);
+    ExpectValue('RenSpy(2,0)', 0);
+    ExpectValue('RenSpy(2,0)', 1);
+    ExpectImportError('Value = RenSpy(1,Item);', 'Unknown ship token');
+    ExpectValue('RenSpy(1,0)', 1);
+  finally
+    Star.Ships.Clear;
+    Player.CurrentStar := nil;
+    Player.EnemyShip := nil;
+    Gun.FreeInstance;
+    Station.FreeInstance;
   end;
 end;
 
@@ -403,6 +478,7 @@ begin
     ExpectValue('ProtFactionWar()', 0);
     ExpectImportError('Value = ProtStarCount(Item);', 'Invalid object handle');
     Star.Ships.Clear;
+    TestRenovation;
     TestTerritory;
     TestLootAndGarrison;
     TestOffensive;
@@ -548,6 +624,11 @@ begin
         + 'ProtStarHolders = ImportedFunction("ShuMercsHQProt", "ProtStarHolders");'
         + 'ProtNstMode = ImportedFunction("ShuMercsHQProt", "ProtNstMode");'
         + 'ProtWbAtk = ImportedFunction("ShuMercsHQProt", "ProtWbAtk");'
+        + 'RenSab = ImportedFunction("ShuMercsRenDll", "RenSab");'
+        + 'RenSabOpen = ImportedFunction("ShuMercsRenDll", "RenSabOpen");'
+        + 'RenWatch = ImportedFunction("ShuMercsRenDll", "RenWatch");'
+        + 'RenReloc = ImportedFunction("ShuMercsRenDll", "RenReloc");'
+        + 'RenSpy = ImportedFunction("ShuMercsRenDll", "RenSpy");'
         + 'ProtArmyPlan = ImportedFunction("ShuMercsHQProt", "ProtArmyPlan");'
         + 'PlanetFloor = ImportedFunction("ShuMercsRenDll", "RenPlanetFloor");',
         Scope);

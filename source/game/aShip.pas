@@ -2546,7 +2546,9 @@ var
 begin
   Result := WrapTextInColor(GetFullName(' '), InfoNameColorTag);
 {$IFDEF NATIVE_SHUMERCS}
-  LabelText := RenovationShipLabel(Self);
+  LabelText := RenovationStationCaption(Self);
+  if LabelText = '' then
+    LabelText := RenovationShipLabel(Self);
 {$ELSE}
   LabelText := '';
 {$ENDIF}

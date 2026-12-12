@@ -29,6 +29,9 @@ type
 implementation
 
 uses
+{$IFDEF NATIVE_SHUMERCS}
+  ShuMercsNative,
+{$ENDIF}
   GameDiagnostics,
   EC_Cache,
   EC_Struct,
@@ -201,7 +204,11 @@ begin
   Result := False;
   if SkipVideo or not GetPlayer.IsDockedToShip then
     Exit;
-  if GetPlayer.DockedTo.TypeId = rstMilitaryBase then
+  if (GetPlayer.DockedTo.TypeId = rstMilitaryBase)
+{$IFDEF NATIVE_SHUMERCS}
+      or RenovationRelocating(GetPlayer.DockedTo)
+{$ENDIF}
+      then
     MovieConfig := LanguageDataConfig.GetParamByPathOrMarker('FormRuins.WB.HyperJumpVideo')
   else if GetPlayer.DockedTo.TypeId = rstDominion then
     MovieConfig := LanguageDataConfig.GetParamByPathOrMarker('FormRuins.CB.HyperJumpVideo')

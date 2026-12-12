@@ -249,9 +249,28 @@ has 38 named exports in the tested revision.
   The original checks and restores Delphi UI objects in memory. The port
   reads current native state at each UI update.
 
-The remaining exports, including sabotage, espionage and relocation,
-are unavailable. Porting docking rules does not install the Windows
-sabotage hooks.
+- `RenSab` and `RenSabOpen` support 32 timed station shutdowns, an
+  optional per-station label and a player-only entry exception. The
+  EXE station virtual at `$68E3BC` selects targets. Its fallback at
+  `$6B9430` clears targets. FPC clears them and returns before normal
+  targeting. The script sets NoLanding and replays RenSabData on load.
+  Expiry reopens the station. The caption uses the FPC map label.
+- `RenWatch` calls the mod's arrival and day handlers once per turn
+  through the script interpreter. The EXE uses rank actions 54 and 55.
+  Those ordinal values are shared with unrelated FPC actions, so only
+  the original mod callbacks are invoked. `RenSpy` checks distance,
+  system and hyperspace during movement and latches a disconnect until
+  the script reads it. Its int token is compared against live galaxy
+  ships, with explicit failure on ambiguity.
+- `RenReloc` remembers the moving HQ and uses the station departure
+  and jump movie paths when the player is aboard. The script schedules
+  the teleport. Travel from other screens is unverified.
+
+The interpreter tests cover sabotage targeting, admission and expiry,
+a reset and replay, relocation registration, and an interrupted spy
+link at 201 units. Full service contracts, dialogue and callbacks with
+active missions still need in-game tests. Remaining missing imports
+include service discounts, prison bail, procurement and RenOp.
 
 **`ShuMercsHQ_Prot.dll`** (SHA-256
 `00373d8c3cb446cd515afc0d19994bd72bfe6787776148d25d4f8bc92c0f462a`)

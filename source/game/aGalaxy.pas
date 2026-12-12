@@ -15243,6 +15243,9 @@ begin
         Stage := 2977;
         if (Galaxy.StasisModEnabled <> 1) or (GetPlayer = Ship) then
         begin
+{$IFDEF NATIVE_SHUMERCS}
+          RenovationMovement(Ship);
+{$ENDIF}
           if not Ship.ProcessMovementStep(StepIndex, RecordFilm) then
             Inc(Index);
         end

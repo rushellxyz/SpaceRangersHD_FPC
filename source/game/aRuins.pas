@@ -953,6 +953,11 @@ function TRuins.GetFullName(const Separator: WideString): WideString;
 var
   Caption: WideString;
 begin
+{$IFDEF NATIVE_SHUMERCS}
+  Caption := ProtectorateTypeKey(Id);
+  if Caption <> '' then
+    Exit(LocalizedText('ShipType.TypeName.' + Caption) + Separator + Name);
+{$ENDIF}
   if TypeNameOverrideKey = '' then
     Result := LocalizedText('ShipType.TypeName.' + GetTypeNameKey) + Separator + Name
   else
@@ -1445,6 +1450,10 @@ begin
     Weapon := Weapons[I];
     Weapon.Target := nil;
   end;
+{$IFDEF NATIVE_SHUMERCS}
+  if RenovationDisabled(Self) then
+    Exit;
+{$ENDIF}
   if (GetPlayer.CurrentStar = CurrentStar)
       or (NextRandomUnitFloat(RandomState) > 0.7)
       or Galaxy.IsFullStationTargetingEnabled
@@ -2794,6 +2803,8 @@ end;
 function TRuins.CanDock(Ship: TShip): Boolean;
 begin
 {$IFDEF NATIVE_SHUMERCS}
+  if RenovationStationAccess(Self, Ship) then
+    Exit(True);
   if RenovationBlocksDocking(TypeNameOverrideKey, Ship) then
     Exit(False);
 {$ENDIF}
@@ -2810,6 +2821,13 @@ end;
 function TRuins.CheckDockingPermission(Ship: TShip; var Response: WideString): Boolean;
 begin
   Result := False;
+{$IFDEF NATIVE_SHUMERCS}
+  if RenovationStationAccess(Self, Ship) then
+  begin
+    Response := '';
+    Exit(True);
+  end;
+{$ENDIF}
   if NoLanding or not InNormalSpace then
     Response := LookupLocalizedTextByKey('Help.LandingCancelScript')
   else if (CurrentStanding in [ssPirateActive..ssPirateMilitary]) and not (Ship.CurrentStanding in [ssPiratePassive..ssPirateMilitary]) then

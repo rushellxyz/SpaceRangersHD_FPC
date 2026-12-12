@@ -261,6 +261,9 @@ procedure SetPlayer(Player: TPlayer; Galaxy: TGalaxy);
 implementation
 
 uses
+{$IFDEF NATIVE_SHUMERCS}
+  ShuMercsNative,
+{$ENDIF}
   GameDiagnostics,
   GI_MessageLoop,
   aAsteroid,
@@ -1541,6 +1544,9 @@ begin
     if (Galaxy.CurrentTurn <= LastProcessedTurn) and (Galaxy.StasisModEnabled <> 1) then
       Exit;
     begin
+{$IFDEF NATIVE_SHUMERCS}
+      RenovationPlayerDay;
+{$ENDIF}
       inherited NextDay;
       Stage := 1;
       if ScriptShipBindings <> nil then
