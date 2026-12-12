@@ -34,7 +34,7 @@ const
   CampaignPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Prot.dll';
   RanksPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Ranks.dll';
   RenovationPath = 'Mods\ShusRangers\ShuMercs\DATA\Script\ShuMercs_Renovation.dll';
-  Imports: array[0..96] of WideString = (
+  Imports: array[0..101] of WideString = (
     'ClearRank', 'CountRanks', 'SetRank', 'RemoveRank', 'RankVersion', 'FactionVersion', 'StarDays', 'DropHas', 'DropTake',
     'InitRanks', 'RankImages', 'LoadReset', 'TypeShow', 'PlanetFloor', 'WarInit', 'WarShow', 'WarBar', 'SetEmblem',
     'RenHQGuard', 'RenCanDock', 'ProtAltAdd', 'ProtAltCond', 'ProtAltOn', 'ProtAltOwn',
@@ -51,6 +51,7 @@ const
     'ProtArmyFree', 'ProtArmyLand', 'ProtArmyStray', 'ProtFire', 'ProtTruceSweep',
     'ProtGroupInfo', 'ProtHullInit', 'ProtHullKind',
     'ProtFrontDist', 'ProtQuestsFail',
+    'ProtClanLeave', 'ProtInvestOff', 'ProtProgOff', 'ProtRCWinBlock', 'ProtPwChance',
     'RenKit', 'RenSquad', 'RenEmployer', 'ProtKill', 'ProtMapVersion', 'ProtExeOk', 'ProtArmyPlan'
   );
 
@@ -167,6 +168,47 @@ begin
     Galaxy.Stars.Remove(Target);
     Target.Free;
     Galaxy.LiberationGroups.Free;
+  end;
+end;
+
+procedure TestSideSwitch;
+var
+  Dialog: PScriptDialogOverride;
+  OldOverrides: TObjectList;
+begin
+  Player.PirateClanReal := True;
+  ExpectValue('ProtClanLeave()', 1);
+  ExpectValue('ProtClanLeave()', 0);
+  Check(not Player.PirateClanReal, 'Real clan membership cleared');
+  Player.ProgramRewardStocks[prgKellerCall] := 3;
+  Player.ProgramRewardStocks[prgShock] := -1;
+  Player.ProgramRewardStocks[prgDisconnection] := 2;
+  Player.DestroyedDominatorHullMass := 30;
+  ExpectValue('ProtProgOff()', 5);
+  ExpectValue('ProtProgOff()', 0);
+  Check((Player.LastDominatorProgramRewardTurn = Galaxy.CurrentTurn) and (Player.DestroyedDominatorHullMass = 0)
+      and (Player.ProgramRewardStocks[prgShock] = 0), 'Reward counters cleared');
+  Player.StationServiceLastUseTurns[cpCreateRangerCenter] := Galaxy.CurrentTurn + 1;
+  ExpectValue('ProtInvestOff(1407)', 8);
+  ExpectValue('ProtInvestOff(1407)', 0);
+  Check((Player.StationServiceLastUseTurns[cpCreateRangerCenter] = Galaxy.CurrentTurn + 1)
+      and (Player.StationServiceLastUseTurns[cpWarSubsidy] = Galaxy.CurrentTurn)
+      and (Player.StationServiceLastUseTurns[cpPiratesSubsidy] = 0), 'Coalition project mask and future timestamps');
+  ExpectValue('ProtQuestsFail()', 0);
+  OldOverrides := ScriptDialogOverrides;
+  ScriptDialogOverrides := TObjectList.Create;
+  try
+    New(Dialog);
+    Dialog.DialogName := 'DialogRCWinIntro';
+    ScriptDialogOverrides.Add(Dialog);
+    ExpectValue('ProtRCWinBlock(1)', 3);
+    Check((ScriptDialogOverrides.Count = 0) and BlockRCWin('DialogRCWinNew') and not BlockRCWin('OtherDialogRCWin'),
+        'Queued and future RC win dialogs');
+    ExpectValue('ProtRCWinBlock(0)', 1);
+    Check(not BlockRCWin('DialogRCWin'), 'Campaign dialog override released');
+  finally
+    ScriptDialogOverrides.Free;
+    ScriptDialogOverrides := OldOverrides;
   end;
 end;
 
@@ -600,6 +642,7 @@ begin
     TestArmy;
     TestLootAndGarrison;
     TestOffensive;
+    TestSideSwitch;
     TestCampaign;
   finally
     Star.Ships.Clear;
@@ -763,6 +806,11 @@ begin
         + 'ProtHullKind = ImportedFunction("ShuMercsHQProt", "ProtHullKind");'
         + 'ProtFrontDist = ImportedFunction("ShuMercsHQProt", "ProtFrontDist");'
         + 'ProtQuestsFail = ImportedFunction("ShuMercsHQProt", "ProtQuestsFail");'
+        + 'ProtClanLeave = ImportedFunction("ShuMercsHQProt", "ProtClanLeave");'
+        + 'ProtInvestOff = ImportedFunction("ShuMercsHQProt", "ProtInvestOff");'
+        + 'ProtProgOff = ImportedFunction("ShuMercsHQProt", "ProtProgOff");'
+        + 'ProtRCWinBlock = ImportedFunction("ShuMercsHQProt", "ProtRCWinBlock");'
+        + 'ProtPwChance = ImportedFunction("ShuMercsHQProt", "ProtPwChance");'
         + 'ProtArmyPlan = ImportedFunction("ShuMercsHQProt", "ProtArmyPlan");'
         + 'PlanetFloor = ImportedFunction("ShuMercsRenDll", "RenPlanetFloor");',
         Scope);
@@ -949,7 +997,7 @@ begin
     Check(ProtectorateBlocksCall('BABB37FE-1007-4A51-A103-DB9EBEAA4C10') and not ProtectorateBlocksCall('Other'), 'Victory messages');
     Check(ProtectorateEconomicNews and ProtectorateScore, 'News and score switches');
     ExpectImportError('Value = ImportedFunction("ShuMercsHQProt", "InvalidCampaignSignature");', 'signature argument count mismatch');
-    ExpectImportError('Value = ProtQuestsFail();', 'Unimplemented campaign export: ShuMercsHQProt,ProtQuestsFail');
+    ExpectImportError('Value = ProtPwChance();', 'Unimplemented campaign export: ShuMercsHQProt,ProtPwChance');
     ExpectImportError('Value = ImportedFunction("ShuMercsHQRanks", "UnknownFunction");', 'UnknownFunction');
     TestFaction;
     ResetShuMercsNative;

@@ -1211,8 +1211,6 @@ begin
   // The script binds its entire campaign API before starting a new game.
   // Only these audited signatures can be bound ahead of implementation.
   // The dispatcher rejects any attempt to invoke a deferred export.
-  Defer(LibraryPath, 'int,ProtQuestsFail');
-  Defer(LibraryPath, 'int,ProtRCWinBlock,int');
   Defer(LibraryPath, 'int,ProtShipStrength,dword');
   Defer(LibraryPath, 'int,ProtShotArm,int,int,int');
   Defer(LibraryPath, 'int,ProtShotInit');
@@ -1254,9 +1252,6 @@ begin
   Defer(LibraryPath, 'int,ProtCivClear,dword');
   Defer(LibraryPath, 'int,ProtCivKick,dword');
   Defer(LibraryPath, 'int,ProtFleetShopDaily');
-  Defer(LibraryPath, 'int,ProtProgOff');
-  Defer(LibraryPath, 'int,ProtInvestOff,int');
-  Defer(LibraryPath, 'int,ProtClanLeave');
   Defer(LibraryPath, 'int,ProtVideo,int');
   Defer(LibraryPath, 'int,ProtTerronLock,int');
   Defer(LibraryPath, 'int,ProtSpaceWin');

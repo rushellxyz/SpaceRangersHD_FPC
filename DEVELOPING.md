@@ -350,6 +350,24 @@ existing position format. Four other EXE drop sites remain unmatched.
 they are in space, in transit or in an active group. Tests cover the
 signature at both endpoints and repeated garrison reconciliation.
 
+### Changing sides
+
+The original HQ script calls `ProtSideSwitch` when the player turns
+against the Coalition. The five related imports now use the player
+record and the dialog override list. `ProtQuestsFail` makes timed
+defence missions fail like planet quests and passes expired jobs to
+`TRanger.ProcessQuestTimersAndOutcomes`. `ProtProgOff` cancels reward
+stocks and restarts the Dominator reward counters. `ProtInvestOff`
+updates only the specified projects. `ProtClanLeave` clears actual clan
+membership. `ProtRCWinBlock` removes queued DialogRCWin overrides and
+filters future ones while the block is active.
+
+Tests cover the project mask, negative and positive reward stocks,
+repeated revocation, the dialog prefix and an empty quest list. Failure
+notifications and consequences for each live quest type need an in-game
+test. A scripted war on a copy of Voyager reached the subsequent
+civilian sweep.
+
 ### Garrisons, combat and treaties
 
 `ProtectorateArmy.pas` implements the eleven army imports and

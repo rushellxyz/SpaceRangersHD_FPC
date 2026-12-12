@@ -20,31 +20,31 @@ These are the named PE exports in the builds identified in [DEVELOPING.md](../DE
 
 ## ShuMercsHQ_Prot.dll
 
-### Pascal callback (67)
+### Pascal callback (72)
 
 `ProtAltAdd` `ProtAltCond` `ProtAltOn` `ProtAltOwn` `ProtArmyFree` `ProtArmyLand`
 `ProtArmyPlan` `ProtArmyPlanAdj` `ProtArmyPlanDest` `ProtArmyPlanInfo`
 `ProtArmyPlanNeed` `ProtArmyPlanPlanet` `ProtArmyPlanStar` `ProtArmyStray`
-`ProtAwardMedal` `ProtBountyLine` `ProtCallBlock` `ProtClanPeace` `ProtDropBoxOn`
-`ProtEconNews` `ProtExeOk` `ProtFire` `ProtFrontDist` `ProtGhostFix` `ProtGroupInfo`
-`ProtHQCatch` `ProtHullInit` `ProtHullKind` `ProtKill` `ProtMapInit` `ProtMapVersion`
-`ProtMercKill` `ProtNewsInit` `ProtNewsMute` `ProtNewsSet` `ProtNstMode` `ProtOffAdd`
-`ProtOffCount` `ProtOffInit` `ProtOffNew` `ProtOffShips` `ProtOffStart` `ProtOpEminent`
-`ProtOpInit` `ProtOpMode` `ProtOpParam` `ProtOpRanks` `ProtOpTitlePick` `ProtOwnBadge`
-`ProtRelInit` `ProtRelSet` `ProtSaveEmblem` `ProtScoreMark` `ProtSelfFollow`
-`ProtSeriesSet` `ProtStRelFix` `ProtStarHolders` `ProtTerrHasDll` `ProtTerrMode`
-`ProtTerrName` `ProtTerrSet` `ProtTruceSweep` `ProtTypeClear` `ProtTypeInit`
-`ProtTypeSet` `ProtWbAtk` `ProtX28`
+`ProtAwardMedal` `ProtBountyLine` `ProtCallBlock` `ProtClanLeave` `ProtClanPeace`
+`ProtDropBoxOn` `ProtEconNews` `ProtExeOk` `ProtFire` `ProtFrontDist` `ProtGhostFix`
+`ProtGroupInfo` `ProtHQCatch` `ProtHullInit` `ProtHullKind` `ProtInvestOff` `ProtKill`
+`ProtMapInit` `ProtMapVersion` `ProtMercKill` `ProtNewsInit` `ProtNewsMute`
+`ProtNewsSet` `ProtNstMode` `ProtOffAdd` `ProtOffCount` `ProtOffInit` `ProtOffNew`
+`ProtOffShips` `ProtOffStart` `ProtOpEminent` `ProtOpInit` `ProtOpMode` `ProtOpParam`
+`ProtOpRanks` `ProtOpTitlePick` `ProtOwnBadge` `ProtProgOff` `ProtQuestsFail`
+`ProtRCWinBlock` `ProtRelInit` `ProtRelSet` `ProtSaveEmblem` `ProtScoreMark`
+`ProtSelfFollow` `ProtSeriesSet` `ProtStRelFix` `ProtStarHolders` `ProtTerrHasDll`
+`ProtTerrMode` `ProtTerrName` `ProtTerrSet` `ProtTruceSweep` `ProtTypeClear`
+`ProtTypeInit` `ProtTypeSet` `ProtWbAtk` `ProtX28`
 
-### Deferred (35)
+### Deferred (30)
 
 `ProtBigOwn` `ProtCamo` `ProtCivAway` `ProtCivClear` `ProtCivGuest` `ProtCivKick`
-`ProtCivStray` `ProtClanLeave` `ProtDom` `ProtFleetAdopt` `ProtFleetInit`
-`ProtFleetPick` `ProtFleetShopDaily` `ProtInvestOff` `ProtKellerMortal` `ProtMercPick`
-`ProtProgOff` `ProtPwAdd` `ProtPwAddTo` `ProtPwBegin` `ProtPwChance` `ProtPwClear`
-`ProtPwRatio` `ProtPwStar` `ProtPwUnits` `ProtQuestsFail` `ProtRCWinBlock` `ProtRenKit`
-`ProtShipStrength` `ProtShotArm` `ProtShotInit` `ProtSpaceWin` `ProtStarStrength`
-`ProtTerronLock` `ProtVideo`
+`ProtCivStray` `ProtDom` `ProtFleetAdopt` `ProtFleetInit` `ProtFleetPick`
+`ProtFleetShopDaily` `ProtKellerMortal` `ProtMercPick` `ProtPwAdd` `ProtPwAddTo`
+`ProtPwBegin` `ProtPwChance` `ProtPwClear` `ProtPwRatio` `ProtPwStar` `ProtPwUnits`
+`ProtRenKit` `ProtShipStrength` `ProtShotArm` `ProtShotInit` `ProtSpaceWin`
+`ProtStarStrength` `ProtTerronLock` `ProtVideo`
 
 ### Unregistered (7)
 

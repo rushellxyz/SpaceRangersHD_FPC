@@ -1312,7 +1312,7 @@ implementation
 uses
   GameObjectRegistry,
 {$IFDEF NATIVE_SHUMERCS}
-  ProtectorateNative,
+  ProtectorateNative, ProtectorateCampaign,
 {$ENDIF}
   GameDiagnostics,
 {$IFDEF NATIVE_UTILITY_FUNCTIONS_PACK}
@@ -8300,6 +8300,13 @@ begin
     Entry.Script := CurrentScript;
     Entry.DialogName := DialogName;
   end;
+{$IFDEF NATIVE_SHUMERCS}
+  if BlockRCWin(Entry.DialogName) then
+  begin
+    Dispose(Entry);
+    Exit;
+  end;
+{$ENDIF}
   Entry.Priority := av[2].AsInteger;
   if High(av) > 2 then
     Entry.AnswerData := av[3].AsDword

@@ -12,6 +12,7 @@ function CoalitionAwardsBlocked(Ship: TObject): Boolean;
 function CampaignNewsEnabled: Boolean;
 function CoalitionNewsMuted: Boolean;
 function OperativeTitles: Boolean;
+function BlockRCWin(const Name: WideString): Boolean;
 
 implementation
 
@@ -20,7 +21,7 @@ uses
   aGalaxy, aGalaxyStruct, aShip, aRanger, aScript, aPlayer, GR_Main, ShuMercsNative;
 
 var
-  NewsDisabled, SaveBadge, MuteNews, BlockAwards, OperativeMode: Boolean;
+  RCWinDisabled, NewsDisabled, SaveBadge, MuteNews, BlockAwards, OperativeMode: Boolean;
   NewsHooks, OperativeHooks: Integer;
   Parameters: array[0..21] of Integer;
   ParametersQueried: array[1..2] of Boolean;
@@ -37,6 +38,7 @@ end;
 procedure ResetCampaign;
 begin
   ClearCampaignModes;
+  RCWinDisabled := False;
   NewsDisabled := False;
   NewsHooks := 0;
   OperativeHooks := 0;
@@ -246,8 +248,123 @@ begin
   Args[0].SetInt(Count);
 end;
 
+procedure QuestsFail(Args: array of TVarEC; Code: TCodeEC);
+var
+  P: TPlayer;
+  Quest: PQuest;
+  I, Count: Integer;
+begin
+  Args[0].SetInt(-1);
+  P := GetPlayer;
+  if (P = nil) or (Galaxy = nil) then
+    Exit;
+  Count := 0;
+  if P.Quests <> nil then
+    for I := 0 to P.Quests.Count - 1 do
+    begin
+      Quest := P.Quests[I];
+      if (Quest = nil) or (Quest.Planet = nil) or (Ord(Quest.QuestType) > Ord(qtDefendShip)) then
+        Continue;
+      // Defend quests normally succeed on timeout. The side switch forces failure.
+      if Quest.QuestType in [qtDefendSystem, qtDefendShip] then
+        Quest.QuestType := qtPlanetQuest;
+      Quest.DeadlineTurn := Galaxy.CurrentTurn;
+      Quest.Successful := False;
+      Inc(Count);
+    end;
+  if Count > 0 then
+    P.ProcessQuestTimersAndOutcomes;
+  Args[0].SetInt(Count);
+end;
+
+procedure ClanLeave(Args: array of TVarEC; Code: TCodeEC);
+var
+  P: TPlayer;
+begin
+  Args[0].SetInt(-1);
+  P := GetPlayer;
+  if P = nil then
+    Exit;
+  Args[0].SetInt(Ord(P.PirateClanReal));
+  P.PirateClanReal := False;
+end;
+
+procedure ProgOff(Args: array of TVarEC; Code: TCodeEC);
+var
+  P: TPlayer;
+  Index: TProgramIndex;
+  Total: Integer;
+begin
+  Args[0].SetInt(-1);
+  P := GetPlayer;
+  if (P = nil) or (Galaxy = nil) then
+    Exit;
+  Total := 0;
+  for Index := Low(TProgramIndex) to High(TProgramIndex) do
+  begin
+    if P.ProgramRewardStocks[Index] > 0 then
+      Inc(Total, P.ProgramRewardStocks[Index]);
+    P.ProgramRewardStocks[Index] := 0;
+  end;
+  P.LastDominatorProgramRewardTurn := Galaxy.CurrentTurn;
+  P.DestroyedDominatorHullMass := 0;
+  Args[0].SetInt(Total);
+end;
+
+procedure InvestOff(Args: array of TVarEC; Code: TCodeEC);
+var
+  P: TPlayer;
+  Project: TCoalitionProject;
+  Mask, Total: Integer;
+begin
+  Args[0].SetInt(-1);
+  P := GetPlayer;
+  if (P = nil) or (Galaxy = nil) then
+    Exit;
+  Total := 0;
+  Mask := Args[1].GetInt;
+  for Project := Low(TCoalitionProject) to High(TCoalitionProject) do
+    if ((Mask and (1 shl Ord(Project))) <> 0) and (P.StationServiceLastUseTurns[Project] < Galaxy.CurrentTurn) then
+    begin
+      P.StationServiceLastUseTurns[Project] := Galaxy.CurrentTurn;
+      Inc(Total);
+    end;
+  Args[0].SetInt(Total);
+end;
+
+function BlockRCWin(const Name: WideString): Boolean;
+begin
+  Result := RCWinDisabled and (Pos('DialogRCWin', Name) = 1);
+end;
+
+procedure RCWinBlock(Args: array of TVarEC; Code: TCodeEC);
+var
+  Index, Removed: Integer;
+  Entry: PScriptDialogOverride;
+begin
+  RCWinDisabled := Args[1].GetInt <> 0;
+  Removed := 0;
+  if RCWinDisabled and (ScriptDialogOverrides <> nil) then
+    for Index := ScriptDialogOverrides.Count - 1 downto 0 do
+    begin
+      Entry := ScriptDialogOverrides[Index];
+      if (Entry <> nil) and BlockRCWin(Entry.DialogName) then
+      begin
+        ScriptDialogOverrides.Delete(Index);
+        Dispose(Entry);
+        Inc(Removed);
+      end;
+    end;
+  Args[0].SetInt(1 + Removed * 2);
+end;
+
 procedure RegisterCampaignImports(const Path: WideString);
 begin
+  RegisterNativeScriptFunction(Path, 'int,ProtClanLeave', @ClanLeave);
+  RegisterNativeScriptFunction(Path, 'int,ProtInvestOff,int', @InvestOff);
+  RegisterNativeScriptFunction(Path, 'int,ProtProgOff', @ProgOff);
+  RegisterNativeScriptFunction(Path, 'int,ProtRCWinBlock,int', @RCWinBlock);
+  RegisterNativeScriptFunction(Path, 'int,ProtQuestsFail', @QuestsFail);
   RegisterNativeScriptFunction(Path, 'int,ProtSaveEmblem,int', @SaveEmblem);
   RegisterNativeScriptFunction(Path, 'int,ProtNewsInit', @NewsInit);
   RegisterNativeScriptFunction(Path, 'int,ProtNewsSet,int', @NewsSet);
