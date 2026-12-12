@@ -9413,6 +9413,9 @@ begin
   Planet := TPlanet(av[1].AsDword);
   if Planet <> nil then
   begin
+{$IFDEF NATIVE_SHUMERCS}
+    Planet := TPlanet(FlagshipSource(Planet));
+{$ENDIF}
     Ship := TShip(Planet.BuyFlagship(MoneyPercent));
     av[0].AsDword := PtrUInt(Ship);
   end;

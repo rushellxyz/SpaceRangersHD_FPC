@@ -92,6 +92,9 @@ const
 implementation
 
 uses
+{$IFDEF NATIVE_SHUMERCS}
+  ProtectorateCampaign,
+{$ENDIF}
   GameDiagnostics,
   aEFilmEnd,
   aPlayer,
@@ -1940,6 +1943,10 @@ var
   Warrior: TWarrior;
   RacePlanetCount, WarriorCount, StationCount: Integer;
 begin
+{$IFDEF NATIVE_SHUMERCS}
+  if FixedFlagshipHome(Self) then
+    Exit;
+{$ENDIF}
   BestScore := 0;
   BestStar := nil;
   for I := 0 to Galaxy.Stars.Count - 1 do

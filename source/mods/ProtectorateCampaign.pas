@@ -12,6 +12,8 @@ function CoalitionAwardsBlocked(Ship: TObject): Boolean;
 function CampaignNewsEnabled: Boolean;
 function CoalitionNewsMuted: Boolean;
 function OperativeTitles: Boolean;
+function FlagshipSource(Planet: TObject): TObject;
+function FixedFlagshipHome(Ship: TObject): Boolean;
 function FleetTargetsAllowed(Ship: TObject): Boolean;
 function HandleFleetCombat(Ship: TObject): Boolean;
 function BlockRCWin(const Name: WideString): Boolean;
@@ -19,8 +21,9 @@ function BlockRCWin(const Name: WideString): Boolean;
 implementation
 
 uses
-  SysUtils, EC_Expression, GameObjectRegistry, GameScriptLibrary, NativeScriptLibrary,
-  aGalaxy, aGalaxyStruct, aItem, aPlanet, ProtectorateNative, aShip, aRanger, aScript, aPlayer, GR_Main, ShuMercsNative;
+  SysUtils, Math, EC_Expression, GameObjectRegistry, GameScriptLibrary, NativeScriptLibrary,
+  aGalaxy, aGalaxyStruct, aItem, aPlanet, aWarrior, ProtectorateArmy, ProtectorateFaction, ProtectorateNative,
+  aShip, aRanger, aScript, aPlayer, GR_Main, ShuMercsNative;
 
 type
   TCampaignParameters = array[0..21] of Integer;
@@ -30,7 +33,8 @@ const
 
 var
   RCWinDisabled, NewsDisabled, SaveBadge, MuteNews, BlockAwards, OperativeMode: Boolean;
-  FleetEnabled: Boolean;
+  FleetEnabled, FlagshipRedirect, OwnFlagship: Boolean;
+  Rehomed: Integer;
   FleetCursor: Integer;
   FleetSeed: Cardinal;
   NewsHooks, OperativeHooks: Integer;
@@ -52,6 +56,9 @@ begin
   RCWinDisabled := False;
   NewsDisabled := False;
   FleetEnabled := False;
+  OwnFlagship := False;
+  FlagshipRedirect := False;
+  Rehomed := -2;
   FleetCursor := 0;
   FleetSeed := 0;
   NewsHooks := 0;
@@ -303,11 +310,132 @@ begin
     S.OrderNone(False);
 end;
 
+function FleetRandom: Cardinal;
+begin
+  // The DLL uses a separate xorshift32 generator, seeded on first use.
+  if FleetSeed = 0 then
+    FleetSeed := Cardinal(GetTickCount64) or 1;
+  FleetSeed := FleetSeed xor (FleetSeed shl 13);
+  FleetSeed := FleetSeed xor (FleetSeed shr 17);
+  FleetSeed := FleetSeed xor (FleetSeed shl 5);
+  Result := FleetSeed;
+end;
+
+function FixedFlagshipHome(Ship: TObject): Boolean;
+begin
+  Result := FleetEnabled and ProtectorateShip(Ship);
+end;
+
+procedure RehomeFlagships;
+var
+  I, J, N: Integer;
+  Planet: TPlanet;
+  Snapshot: array[0..63] of TWarrior;
+  Warrior: TWarrior;
+begin
+  Rehomed := 0;
+  if (Galaxy = nil) or (Galaxy.Planets = nil) then
+    Exit;
+  for I := 0 to Galaxy.Planets.Count - 1 do
+  begin
+    Planet := Galaxy.Planets[I];
+    if (Planet = nil) or not (Planet.OwnerId in [oiMaloc..oiGaal]) or (Planet.Warriors = nil)
+        or (Pos('Protectorate', Planet.CustomFaction) = 0) then
+      Continue;
+    // Reassignment mutates the source and destination warrior lists.
+    N := Min(Length(Snapshot), Planet.Warriors.Count);
+    for J := 0 to N - 1 do
+      Snapshot[J] := Planet.Warriors[J];
+    for J := 0 to N - 1 do
+    begin
+      Warrior := Snapshot[J];
+      if not (Warrior is TWarrior) or (Warrior.TypeId <> stWarrior) or (Warrior.WarriorType <> wtFlagship)
+          or (Warrior.ScriptShip <> nil) then
+        Continue;
+      Warrior.ReassignFlagshipHomePlanet;
+      Inc(Rehomed);
+      RestoreHomeWarrior(Warrior);
+    end;
+  end;
+end;
+
+procedure FlagRehomed(Args: array of TVarEC; Code: TCodeEC);
+begin
+  Args[0].SetInt(Rehomed);
+end;
+
+procedure BigOwn(Args: array of TVarEC; Code: TCodeEC);
+begin
+  OwnFlagship := Args[1].GetInt <> 0;
+  FlagshipRedirect := True;
+  Args[0].SetInt(1);
+end;
+
+function SectorId(Star: TStar): Integer;
+begin
+  if Star.Constellation = nil then
+    Exit(0);
+  Result := Star.Constellation.Id;
+end;
+
+function FlagshipSource(Planet: TObject): TObject;
+var
+  Origin, Other: TStar;
+  World, Selected: TPlanet;
+  Pass, I, J, Count: Integer;
+begin
+  Result := Planet;
+  if not FlagshipRedirect or OwnFlagship or (Planet = nil) or (Pos('Protectorate', TPlanet(Planet).CustomFaction) = 0) then
+    Exit;
+  Origin := TPlanet(Planet).CurrentStar;
+  if Origin = nil then
+    Exit;
+  // Search the same sector first. Reject the entire system if it contains
+  // a marked inhabited world. Sample eligible planets with equal probability.
+  for Pass := 0 to 1 do
+    for I := 0 to High(Origin.StarDistances) do
+    begin
+      Other := Origin.StarDistances[I].Star;
+      if (Other = nil) or (Other = Origin) or ((Pass = 0) and (SectorId(Other) <> SectorId(Origin)))
+          or (Other.ControlFaction <> sfCoalition) or (SectorId(Other) = 20) or (Other.Status.CustomFaction <> '')
+          or TerritoryContains(Other.Id) then
+        Continue;
+      for J := 0 to Other.Planets.Count - 1 do
+      begin
+        World := Other.Planets[J];
+        if (World.OwnerId in [oiMaloc..oiGaal]) and (Pos('Protectorate', World.CustomFaction) > 0) then
+        begin
+          Other := nil;
+          Break;
+        end;
+      end;
+      if Other = nil then
+        Continue;
+      Count := 0;
+      Selected := nil;
+      for J := 0 to Other.Planets.Count - 1 do
+      begin
+        World := Other.Planets[J];
+        if not (World.OwnerId in [oiMaloc..oiGaal]) then
+          Continue;
+        Inc(Count);
+        if FleetRandom mod Cardinal(Count) = 0 then
+          Selected := World;
+      end;
+      if Selected <> nil then
+        Exit(Selected);
+    end;
+end;
+
 procedure FleetInit(Args: array of TVarEC; Code: TCodeEC);
 begin
-  FleetEnabled := True;
-  // Two of the original call sites are handled in TTransport.NextDayLogic.
-  Args[0].SetInt(2);
+  if not FleetEnabled then
+  begin
+    FleetEnabled := True;
+    RehomeFlagships;
+  end;
+  // Two transport hooks and the flagship reassignment guard.
+  Args[0].SetInt(3);
 end;
 
 procedure FleetAdopt(Args: array of TVarEC; Code: TCodeEC);
@@ -354,17 +482,6 @@ begin
       Inc(Result);
 end;
 
-function FleetRoll: Integer;
-begin
-  // The DLL uses a separate xorshift32 generator, seeded on first use.
-  if FleetSeed = 0 then
-    FleetSeed := Cardinal(GetTickCount64) or 1;
-  FleetSeed := FleetSeed xor (FleetSeed shl 13);
-  FleetSeed := FleetSeed xor (FleetSeed shr 17);
-  FleetSeed := FleetSeed xor (FleetSeed shl 5);
-  Result := FleetSeed mod 100;
-end;
-
 procedure FleetPick(Args: array of TVarEC; Code: TCodeEC);
 var
   Planet: TPlanet;
@@ -387,7 +504,7 @@ begin
     if (Star = nil) or not TerritoryContains(Star.Id) or ((Star.Constellation <> nil) and (Star.Constellation.Id = 20))
         or (FleetPopulation(Star) >= Parameters[10]) or (Planet.HomeTransportCount >= Parameters[11]) then
       Continue;
-    if FleetRoll < Parameters[9] then
+    if Integer(FleetRandom mod 100) < Parameters[9] then
     begin
       Args[0].SetDword(PtrUInt(Planet));
       Exit;
@@ -536,6 +653,8 @@ end;
 
 procedure RegisterCampaignImports(const Path: WideString);
 begin
+  RegisterNativeScriptFunction(Path, 'int,ProtBigOwn,int', @BigOwn);
+  RegisterNativeScriptFunction(Path, 'int,ProtFlagRehomed', @FlagRehomed);
   RegisterNativeScriptFunction(Path, 'int,ProtFleetInit', @FleetInit);
   RegisterNativeScriptFunction(Path, 'dword,ProtFleetPick,int,int', @FleetPick);
   RegisterNativeScriptFunction(Path, 'dword,ProtFleetAdopt', @FleetAdopt);

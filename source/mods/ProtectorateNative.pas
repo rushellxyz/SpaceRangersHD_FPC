@@ -1257,8 +1257,6 @@ begin
   RegisterNativeScriptFunction(LibraryPath, 'int,ProtSpaceWin', @SpaceWin);
   Defer(LibraryPath, 'int,ProtKellerMortal,int');
   Defer(LibraryPath, 'int,ProtCamo,dword,int');
-  Defer(LibraryPath, 'int,ProtBigOwn,int');
-  Defer(LibraryPath, 'int,ProtMercPick,dword,dword,int,int');
 end;
 
 initialization

@@ -35,7 +35,7 @@ const
   CampaignPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Prot.dll';
   RanksPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Ranks.dll';
   RenovationPath = 'Mods\ShusRangers\ShuMercs\DATA\Script\ShuMercs_Renovation.dll';
-  Imports: array[0..124] of WideString = (
+  Imports: array[0..127] of WideString = (
     'ClearRank', 'CountRanks', 'SetRank', 'RemoveRank', 'RankVersion', 'FactionVersion', 'StarDays', 'DropHas', 'DropTake',
     'InitRanks', 'RankImages', 'LoadReset', 'TypeShow', 'PlanetFloor', 'WarInit', 'WarShow', 'WarBar', 'SetEmblem',
     'RenHQGuard', 'RenCanDock', 'ProtAltAdd', 'ProtAltCond', 'ProtAltOn', 'ProtAltOwn',
@@ -61,6 +61,8 @@ const
     'ProtPwBegin', 'ProtPwAdd', 'ProtPwStar', 'ProtPwClear', 'ProtPwAddTo', 'ProtPwUnits', 'ProtPwRatio', 'ProtFleetShopDaily',
     'ProtPwInfo',
     'ProtFleetInit', 'ProtFleetAdopt', 'ProtFleetPick', 'ProtVideo',
+    'ProtMercPick',
+    'ProtBigOwn', 'ProtFlagRehomed',
     'RenKit', 'RenSquad', 'RenEmployer', 'ProtKill', 'ProtMapVersion', 'ProtExeOk', 'ProtArmyPlan'
   );
 
@@ -555,7 +557,15 @@ begin
     Transport.ScriptShip := Ship.ScriptShip;
     Transport.TypeNameOverrideKey := 'ProtFleetE';
     Check(FleetTargetsAllowed(Transport), 'Normal transport behavior before fleet initialization');
-    ExpectValue('ProtFleetInit()', 2);
+    ExpectValue('ProtFlagRehomed()', -2);
+    ExpectValue('ProtFleetInit()', 3);
+    ExpectValue('ProtFlagRehomed()', 0);
+    Planet.CustomFaction := 'Protectorate';
+    ExpectValue('ProtBigOwn(1)', 1);
+    Check(FlagshipSource(Planet) = Planet, 'Explicit player flagship purchase stays local');
+    ExpectValue('ProtBigOwn(0)', 1);
+    Check(FlagshipSource(Planet) = Star.StarDistances[0].Star.Planets[0], 'Coalition purchase moves outside the territory');
+    Planet.CustomFaction := '';
     ExpectValue('ProtFleetAdopt() == 0', 1);
     ExpectValue('ProtOpParam(9,100)', 1);
     ExpectValue('ProtOpParam(10,1)', 1);
@@ -881,6 +891,7 @@ begin
     ExpectValue('ProtTruceSweep(1)', 0);
     ExpectValue('ProtTruceSweep(0)', 2);
     Check((Other.EnemyShip = nil) and (Ship.EnemyShip = nil), 'Truce clears mutual hostility');
+    Scope.Add('Picked', vkDword);
     Scope.Add('Visitor', vkDword).SetDword(PtrUInt(Other));
     Galaxy.AverageRangerStrength := 200;
     Ship.Strength := 200;
@@ -910,6 +921,18 @@ begin
     Other.Strength := 1000000;
     ExpectValue('ProtShipStrength(Visitor)', 300000);
     TestPower(Other);
+    ExpectValue('ProtMercPick(Ship,Star,0,-1) == 0', 1);
+    ExecuteScriptText('Picked = ProtMercPick(Ship,Star,1,-1);', Scope);
+    Check(Scope.GetVarNE('Picked').GetDword = PtrUInt(Other), 'Coalition war selects a hostile defender');
+    Other.TypeId := rstBusinessCenter;
+    ExpectValue('ProtMercPick(Ship,Star,1,-1) == 0', 1);
+    Other.TypeId := stWarrior;
+    Other.CurrentStanding := ssPirateMilitary;
+    ExpectValue('ProtMercPick(Ship,Star,1,-1) == 0', 1);
+    ExpectValue('ProtMercPick(Ship,Star,2,-1) == Visitor', 1);
+    Other.CurrentStanding := ssDominator;
+    ExpectValue('ProtMercPick(Ship,Star,0,-1) == Visitor', 1);
+    Other.CurrentStanding := ssCoalitionMilitary;
     ExpectValue('ProtGuestSet(Visitor)', 1);
     Check(Player.RelationToShip(Other) = 100, 'Diplomatic guest');
     ExpectValue('ProtGuestSet(0)', 0);
@@ -1133,6 +1156,9 @@ begin
         + 'ProtFleetAdopt = ImportedFunction("ShuMercsHQProt", "ProtFleetAdopt");'
         + 'ProtFleetPick = ImportedFunction("ShuMercsHQProt", "ProtFleetPick");'
         + 'ProtVideo = ImportedFunction("ShuMercsHQProt", "ProtVideo");'
+        + 'ProtMercPick = ImportedFunction("ShuMercsHQProt", "ProtMercPick");'
+        + 'ProtBigOwn = ImportedFunction("ShuMercsHQProt", "ProtBigOwn");'
+        + 'ProtFlagRehomed = ImportedFunction("ShuMercsHQProt", "ProtFlagRehomed");'
         + 'ProtArmyPlan = ImportedFunction("ShuMercsHQProt", "ProtArmyPlan");'
         + 'PlanetFloor = ImportedFunction("ShuMercsRenDll", "RenPlanetFloor");',
         Scope);

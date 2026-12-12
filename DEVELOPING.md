@@ -450,8 +450,9 @@ a protected ship, a marked planet, home reassignment and a jump order.
 `ProtFleetPick` uses the planet cursor, fleet and home limits, sector
 exclusion and an independent xorshift32 generator. Its time seed can
 differ between platforms. `ProtFleetShopDaily` removes expired stock
-marked in the position field. `ProtFleetInit` reports two integrated
-call sites in `TTransport.NextDayLogic`. Unassigned explorers avoid
+marked in the position field. `ProtFleetInit` reports three integrated
+call sites, two in `TTransport.NextDayLogic` and one in
+`TWarrior.ReassignFlagshipHomePlanet`. Unassigned explorers avoid
 combat. Liners and transports defend against pursuers. Script orders
 take precedence. Tests cover eligibility, visibility, quotas, marked
 orders, expiry, and other mods' transports.
@@ -461,6 +462,26 @@ market supply, exploration, service at planets and custom routes.
 Creating and marking the special shop inventory, the other EXE hooks
 and long-term economic parity remain unverified. No campaign test so
 far establishes that every optional fleet setting works.
+
+### Military ships and mercenaries
+
+`ProtMercPick` excludes the player, Protectorate ships, grounded ships
+and ships in transit. It checks script state and revolt group first,
+then war flags and standing. Hostile ships take priority over rangers
+and stations. Distance breaks ties. The return uses a pointer-width
+script value despite the declared int result, as for `ProtDom`.
+Tests distinguish Coalition and pirate wars, Dominators and a business
+center. The complete revolt storyline has not been played through.
+
+`ProtFlagRehomed` starts at -2. Fleet initialization snapshots up to 64
+warriors per marked planet before reassigning unscripted flagships and
+reconciling home lists. It counts reassignment attempts. Scripted
+Protectorate ships keep their homes. The EXE call at `$60F6D4` maps to
+`SF_BuyBigWarrior`. After the first `ProtBigOwn` call, ordinary purchases
+from marked worlds look outside Protectorate systems, preferring the
+same constellation. The script can request a local purchase instead.
+Tests exercise both choices. Exact installation timing in the DLL and
+long-term distribution of flagships remain unverified.
 
 ### Offensive groups
 
@@ -507,8 +528,8 @@ of the Protectorate. Leave the mod files and DLL options unchanged.
    the compatibility option both enabled and disabled.
 
 Linux verification used a separate profile and the unchanged mod tree.
-The 128-mod game (seed 451382919) reached turn 304, reloaded the
-quicksave and reached the star map and turn 306. The Voyager HQ save
+Two 128-mod games (seeds 451382919 and 1210343176) reached turn 304,
+reloaded the quicksave and reached the star map and turn 306. The Voyager HQ save
 (seed 1576333282, format 167) took off at turn 9770. After a restart
 the turn 9772 TurnSave loaded, and F5 produced a turn 9779 quicksave.
 A second restart loaded that save and reached turn 9792. Neither the
@@ -540,7 +561,7 @@ by calling script functions. It does not verify the full quest line.
 A further restart from the war save tested `ProtStarDrop(star, 0)`
 on turn 9797 after peace. It returned 1. The territory count stayed
 at zero on turns 9797–9799. An ordinary release build also loaded the
-9794 war save and wrote a turn save at 9796.
+9794 war save and wrote turn saves at 9796 and 9798 without errors.
 
 Running profiles concurrently can produce a save-sync port warning.
 

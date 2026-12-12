@@ -21,7 +21,7 @@ implementation
 
 uses
   SysUtils, Math, EC_Expression, GameObjectRegistry, GameScriptLibrary, NativeScriptLibrary,
-  aGalaxy, aPlanet, aShip, aScript, aPlayer, aTranclucator, GR_Main;
+  aGalaxy, aPlanet, aShip, aScript, aPlayer, aTranclucator, GR_Main, ProtectorateNative;
 
 type
   TShipRef = record
@@ -326,6 +326,82 @@ begin
   QueryStar(Args, True);
 end;
 
+function MercenaryPriority(Source, Candidate: TShip; Star: TStar; Wars, Revolt: Integer): Integer;
+var
+  Binding: TScriptShip;
+  Hostile: Boolean;
+begin
+  Result := -1;
+  if (Candidate = nil) or (Candidate = Source) or (Candidate = GetPlayer)
+      or (Candidate.CurrentPlanet <> nil) or (Candidate.DockedTo <> nil) or Candidate.InHyperspace
+      or (Candidate.CurrentStar = nil) or ProtectorateShip(Candidate) then
+    Exit;
+  Binding := TScriptShip(Candidate.ScriptShip);
+  if Binding <> nil then
+  begin
+    if (Binding.StateText = 'Klissan') or (Pos('SubFactionKlissan', Binding.StateText) = 1) then
+      Exit(0);
+    if (Revolt >= 0) and (Source.ScriptShip <> nil) and (Binding.Script <> nil)
+        and (Binding.Script = TScriptShip(Source.ScriptShip).Script) and (Binding.GroupIndex = Revolt) then
+      Exit(1);
+  end;
+  if Candidate.TypeId = rstPirateBase then
+  begin
+    if TerritoryContains(Star.Id) or (Star.ControlFaction <> sfCoalition) then
+      Hostile := (Wars and 2) <> 0
+    else
+      Hostile := (Wars and 1) <> 0;
+  end
+  else
+    case Candidate.CurrentStanding of
+      ssDominator: Hostile := True;
+      ssPirateActive, ssPirateMilitary: Hostile := (Wars and 2) <> 0;
+      ssCoalitionMilitary, ssCoalitionActive: Hostile := ((Wars and 1) <> 0) and (Candidate.TypeId <> rstBusinessCenter);
+      else Hostile := False;
+    end;
+  if not Hostile then
+    Exit;
+  if Candidate.TypeId >= rstRangerCenter then
+    Result := 4
+  else if Candidate.TypeId = stRanger then
+    Result := 3
+  else
+    Result := 2;
+end;
+
+procedure MercPick(Args: array of TVarEC; Code: TCodeEC);
+var
+  I, Priority, BestPriority, Wars, Revolt: Integer;
+  Source, Candidate, Best: TShip;
+  Star: TStar;
+  Distance, BestDistance: Single;
+begin
+  Args[0].SetDword(0);
+  Source := TShip(Checked(Args[1].GetDword, TShip));
+  Star := TStar(Checked(Args[2].GetDword, TStar));
+  if (Source = nil) or (Star = nil) then
+    Exit;
+  Wars := Args[3].GetInt;
+  Revolt := Args[4].GetInt;
+  Best := nil;
+  BestDistance := 0;
+  BestPriority := 99;
+  for I := 0 to Star.Ships.Count - 1 do
+  begin
+    Candidate := Star.Ships[I];
+    Priority := MercenaryPriority(Source, Candidate, Star, Wars, Revolt);
+    if (Priority < 0) or (Priority > BestPriority) then
+      Continue;
+    Distance := Sqr(Candidate.Position.X - Source.Position.X) + Sqr(Candidate.Position.Y - Source.Position.Y);
+    if (Priority = BestPriority) and (Distance >= BestDistance) then
+      Continue;
+    Best := Candidate;
+    BestPriority := Priority;
+    BestDistance := Distance;
+  end;
+  Args[0].SetDword(PtrUInt(Best));
+end;
+
 procedure RegisterFactionImports(const RanksPath, CampaignPath: WideString);
 begin
   RegisterNativeScriptFunction(RanksPath, 'int,ProtFactionChained', @Chained);
@@ -336,6 +412,7 @@ begin
   RegisterNativeScriptFunction(RanksPath, 'int,ProtKCSet,dword', @KCSet);
   RegisterNativeScriptFunction(RanksPath, 'int,ProtStarCount,dword', @StarCount);
   RegisterNativeScriptFunction(RanksPath, 'int,ProtStarPresence,dword', @StarPresence);
+  RegisterNativeScriptFunction(CampaignPath, 'int,ProtMercPick,dword,dword,int,int', @MercPick);
   RegisterNativeScriptFunction(CampaignPath, 'int,ProtX28', @X28);
 end;
 
