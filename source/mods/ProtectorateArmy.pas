@@ -15,17 +15,28 @@ uses
   aGalaxy, aGalaxyStruct, aPlanet, aPlayer, aShip, ProtectorateFaction, ProtectorateNative;
 
 type
+  TForce = record
+    Attack, Defense, Reach, Speed: Double;
+    Count: Integer;
+  end;
+  PForce = ^TForce;
+
   TArmyEntry = record
     Star: TStar;
     Base, Quota, Assigned, Distance: Integer;
   end;
 
 var
+  Allies, Opponents: TForce;
+  DefenseBonus: Integer;
   Plan: array[0..255] of TArmyEntry;
   Count: Integer;
 
+procedure ClearForces(Bonus: Integer); forward;
+
 procedure ResetArmy;
 begin
+  ClearForces(0);
   Count := 0;
 end;
 
@@ -97,7 +108,7 @@ var
   Star: TStar;
   Planet: TPlanet;
 begin
-  ResetArmy;
+  Count := 0;
   MaxDistance := 0;
   Front := Args[3].GetInt;
   if Galaxy <> nil then
@@ -331,38 +342,203 @@ begin
   Args[0].SetInt(RelativeStrength(CheckedShip(Args[1].GetDword)));
 end;
 
-function OnSide(Ship: TShip; Side: Integer): Boolean;
+function ShipPower(Ship: TShip; out Attack, Defense: Double): Boolean;
+var
+  Repair: Double;
 begin
   Result := False;
-  if Ship.InHyperspace or ProtectorateShip(Ship) then
+  if Ship = nil then
     Exit;
-  case Side of
-    0: Result := Ship.CurrentStanding in [ssCoalitionMilitary..ssCoalitionPassive];
-    1: Result := Ship.CurrentStanding = ssDominator;
-    2: Result := Ship.CurrentStanding in [ssPiratePassive..ssPirateMilitary];
-    3: Result := Ship.CurrentStanding = ssCustom;
+  if (Ship.Hull = nil) or (Ship.DefenseDamageFactor <= 0) then
+  begin
+    // The original fallback uses the geometric mean when the individual
+    // factors cannot be read. Never calculate stats on a missing hull.
+    if Ship.Strength <= 0 then
+      Exit;
+    Attack := Sqrt(Ship.Strength);
+    Defense := Attack;
+  end
+  else
+  begin
+    Attack := Ship.CalculateAttackStrength;
+    Defense := Ship.CalculateDefenseStrength;
+    Repair := Ship.GetRepairStrengthFactor;
+    if (Repair > 5) and (Repair < 100) then
+      Defense := Defense * (1 + (Repair - 5) / 10);
+  end;
+  Attack := Min(Attack, 1.0e12);
+  Defense := Min(Defense, 1.0e12);
+  Result := (Attack > 0) and (Defense > 0);
+end;
+
+procedure AddPower(var Force: TForce; Ship: TShip);
+var
+  I, N: Integer;
+  Attack, Defense, Reach: Double;
+begin
+  if (Ship = nil) or (Ship.WeaponCount = 0) or not ShipPower(Ship, Attack, Defense) then
+    Exit;
+  Reach := 0;
+  N := 0;
+  for I := 1 to Ship.WeaponCount do
+    if (Ship.Weapons[I] <> nil) and (Ship.Weapons[I].Range > 0) and (Ship.Weapons[I].Range < 100000) then
+    begin
+      Reach := Reach + Ship.Weapons[I].Range;
+      Inc(N);
+    end;
+  Force.Attack := Force.Attack + Attack;
+  Force.Defense := Force.Defense + Defense;
+  if N > 0 then
+    Force.Reach := Force.Reach + Reach * Attack / N;
+  if (Ship.Speed > 0) and (Ship.Speed < 100000) then
+    Force.Speed := Force.Speed + Ship.Speed;
+  Inc(Force.Count);
+end;
+
+function ForceUnits(const Force: TForce): Integer;
+var
+  Units: Double;
+begin
+  Units := Sqrt(Force.Attack * Force.Defense) * 100;
+  if (Galaxy <> nil) and (Galaxy.AverageRangerStrength > 0) then
+    Units := Units / Sqrt(Galaxy.AverageRangerStrength / 6);
+  Result := Trunc(Min(Units, 1.0e9) + 0.5);
+end;
+
+function PowerChance: Integer;
+var
+  Ours, Theirs, Factor: Double;
+
+  function Advantage(A, B: Double): Double;
+  begin
+    if (A <= 0) or (B <= 0) then
+      Exit(0);
+    Result := (A - B) / Max(A, B);
+  end;
+
+begin
+  Ours := Allies.Attack * Allies.Defense;
+  if Ours <= 0 then
+    Exit(0);
+  Theirs := Opponents.Attack * Opponents.Defense * (100 + DefenseBonus) / 100;
+  if Theirs <= 0 then
+    Exit(1000);
+  // Mean range is weighted by attack. Speed is averaged by ship.
+  Factor := 1 + 0.5 * Advantage(Allies.Reach / Allies.Attack, Opponents.Reach / Opponents.Attack)
+      + 0.25 * Advantage(Allies.Speed / Allies.Count, Opponents.Speed / Opponents.Count);
+  Ours := Ours * EnsureRange(Factor, 0.75, 1.33);
+  Result := Min(999, Trunc(1000 * Ours / (Ours + Theirs) + 0.5));
+end;
+
+procedure ClearForces(Bonus: Integer);
+begin
+  Allies := Default(TForce);
+  Opponents := Default(TForce);
+  DefenseBonus := EnsureRange(Bonus, 0, 400);
+end;
+
+procedure PwClear(Args: array of TVarEC; Code: TCodeEC);
+begin
+  ClearForces(Args[1].GetInt);
+  Args[0].SetInt(1);
+end;
+
+procedure PwUnits(Args: array of TVarEC; Code: TCodeEC);
+begin
+  if Args[1].GetInt = 0 then
+    Args[0].SetInt(ForceUnits(Allies))
+  else
+    Args[0].SetInt(ForceUnits(Opponents));
+end;
+
+procedure PwInfo(Args: array of TVarEC; Code: TCodeEC);
+begin
+  case Args[1].GetInt of
+    0: Args[0].SetInt(Opponents.Count);
+    1: Args[0].SetInt(Allies.Count);
+    2: Args[0].SetInt(1); // Native attack, defence and repair calculations are available.
+    else Args[0].SetInt(0);
   end;
 end;
 
-procedure StarStrength(Args: array of TVarEC; Code: TCodeEC);
+procedure PwChance(Args: array of TVarEC; Code: TCodeEC);
+begin
+  Args[0].SetInt(PowerChance);
+end;
+
+procedure PwAdd(Args: array of TVarEC; Code: TCodeEC);
+begin
+  AddPower(Allies, CheckedShip(Args[1].GetDword));
+  Args[0].SetInt(PowerChance);
+end;
+
+procedure PwAddTo(Args: array of TVarEC; Code: TCodeEC);
+begin
+  if Args[2].GetInt = 0 then
+    AddPower(Allies, CheckedShip(Args[1].GetDword))
+  else
+    AddPower(Opponents, CheckedShip(Args[1].GetDword));
+  Args[0].SetInt(PowerChance);
+end;
+
+procedure PwRatio(Args: array of TVarEC; Code: TCodeEC);
 var
-  I, J, Side, Total: Integer;
-  Star: TStar;
-  Planet: TPlanet;
-  Ship: TShip;
+  A, B: TShip;
+  AttackA, DefenseA, AttackB, DefenseB: Double;
 begin
   Args[0].SetInt(0);
-  Star := CheckedStar(Args[1].GetDword);
+  A := CheckedShip(Args[1].GetDword);
+  B := CheckedShip(Args[2].GetDword);
+  if (A = nil) or (B = nil) or (A.WeaponCount = 0) or not ShipPower(A, AttackA, DefenseA) then
+    Exit;
+  if not ShipPower(B, AttackB, DefenseB) then
+  begin
+    Args[0].SetInt(5000);
+    Exit;
+  end;
+  if B.WeaponCount = 0 then
+    AttackB := AttackA;
+  Args[0].SetInt(Trunc(Min(5000.0, (AttackA * DefenseA) / (AttackB * DefenseB) * 100) + 0.5));
+end;
+
+function SideMask(Ship: TShip): Integer;
+begin
+  if Ship.InHyperspace or ProtectorateShip(Ship) then
+    Exit(0);
+  case Ship.CurrentStanding of
+    ssCoalitionMilitary..ssCoalitionPassive: Result := 1;
+    ssDominator: Result := 2;
+    ssPiratePassive..ssPirateMilitary: Result := 4;
+    ssCustom: Result := 8;
+    else Result := 0;
+  end;
+end;
+
+function CollectForce(Star: TStar; Mask: Integer; Force: PForce): Integer;
+var
+  I, J: Integer;
+  Planet: TPlanet;
+  Ship: TShip;
+
+  procedure IncludeShip(Participant: TShip);
+  begin
+    if (SideMask(Participant) and Mask) = 0 then
+      Exit;
+    if Force = nil then
+      Result := Min(1000000000, Result + RelativeStrength(Participant))
+    else
+      AddPower(Force^, Participant);
+  end;
+
+begin
+  Result := 0;
   if Star = nil then
     Exit;
-  Side := Args[2].GetInt;
-  Total := 0;
   for I := 0 to Star.Ships.Count - 1 do
   begin
     Ship := Star.Ships[I];
-    if (Ship <> nil) and (Ship.CurrentPlanet = nil) and (Ship.DockedTo = nil) and (Ship.CurrentStar <> nil)
-        and OnSide(Ship, Side) then
-      Total := Min(1000000000, Total + RelativeStrength(Ship));
+    if (Ship <> nil) and (Ship.CurrentPlanet = nil) and (Ship.DockedTo = nil) and (Ship.CurrentStar <> nil) then
+      IncludeShip(Ship);
   end;
   for I := 0 to Star.Planets.Count - 1 do
   begin
@@ -373,11 +549,40 @@ begin
     for J := 0 to Planet.Warriors.Count - 1 do
     begin
       Ship := Planet.Warriors[J];
-      if (Ship <> nil) and (Ship.CurrentPlanet <> nil) and (Ship.CurrentStar = Star) and OnSide(Ship, Side) then
-        Total := Min(1000000000, Total + RelativeStrength(Ship));
+      if (Ship <> nil) and (Ship.CurrentPlanet <> nil) and (Ship.CurrentStar = Star) then
+        IncludeShip(Ship);
     end;
   end;
-  Args[0].SetInt(Total);
+end;
+
+procedure StarStrength(Args: array of TVarEC; Code: TCodeEC);
+var
+  Side: Integer;
+begin
+  Side := Args[2].GetInt;
+  if (Side < 0) or (Side > 3) then
+    Args[0].SetInt(0)
+  else
+    Args[0].SetInt(CollectForce(CheckedStar(Args[1].GetDword), 1 shl Side, nil));
+end;
+
+procedure PwBegin(Args: array of TVarEC; Code: TCodeEC);
+var
+  Star: TStar;
+begin
+  Star := CheckedStar(Args[1].GetDword);
+  ClearForces(Args[3].GetInt);
+  CollectForce(Star, Args[2].GetInt, @Opponents);
+  Args[0].SetInt(Opponents.Count);
+end;
+
+procedure PwStar(Args: array of TVarEC; Code: TCodeEC);
+var
+  Local: TForce;
+begin
+  Local := Default(TForce);
+  CollectForce(CheckedStar(Args[1].GetDword), Args[2].GetInt, @Local);
+  Args[0].SetInt(ForceUnits(Local));
 end;
 
 function Civilian(Ship: TShip): Boolean;
@@ -578,6 +783,15 @@ end;
 
 procedure RegisterArmyImports(const Path: WideString);
 begin
+  RegisterNativeScriptFunction(Path, 'int,ProtPwBegin,dword,int,int', @PwBegin);
+  RegisterNativeScriptFunction(Path, 'int,ProtPwAdd,dword', @PwAdd);
+  RegisterNativeScriptFunction(Path, 'int,ProtPwStar,dword,int', @PwStar);
+  RegisterNativeScriptFunction(Path, 'int,ProtPwClear,int', @PwClear);
+  RegisterNativeScriptFunction(Path, 'int,ProtPwAddTo,dword,int', @PwAddTo);
+  RegisterNativeScriptFunction(Path, 'int,ProtPwUnits,int', @PwUnits);
+  RegisterNativeScriptFunction(Path, 'int,ProtPwRatio,dword,dword', @PwRatio);
+  RegisterNativeScriptFunction(Path, 'int,ProtPwInfo,int', @PwInfo);
+  RegisterNativeScriptFunction(Path, 'int,ProtPwChance', @PwChance);
   RegisterNativeScriptFunction(Path, 'int,ProtDom,int,dword,dword', @DominionHome);
   RegisterNativeScriptFunction(Path, 'int,ProtShipStrength,dword', @ShipStrength);
   RegisterNativeScriptFunction(Path, 'int,ProtStarStrength,dword,int', @StarStrength);

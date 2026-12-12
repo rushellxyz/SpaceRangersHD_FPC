@@ -1226,14 +1226,6 @@ begin
   // The dispatcher rejects any attempt to invoke a deferred export.
   Defer(LibraryPath, 'int,ProtShotArm,int,int,int');
   Defer(LibraryPath, 'int,ProtShotInit');
-  Defer(LibraryPath, 'int,ProtPwBegin,dword,int,int');
-  Defer(LibraryPath, 'int,ProtPwAdd,dword');
-  Defer(LibraryPath, 'int,ProtPwStar,dword,int');
-  Defer(LibraryPath, 'int,ProtPwClear,int');
-  Defer(LibraryPath, 'int,ProtPwAddTo,dword,int');
-  Defer(LibraryPath, 'int,ProtPwUnits,int');
-  Defer(LibraryPath, 'int,ProtPwRatio,dword,dword');
-  Defer(LibraryPath, 'int,ProtPwChance');
   RegisterFactionImports(RanksPath, LibraryPath);
   RegisterOffensiveImports(LibraryPath);
   RegisterNativeScriptFunction(LibraryPath, 'int,ProtHullInit', @HullInit);

@@ -416,6 +416,24 @@ uses normal script assignment to retain native object handles. Tests
 cover status codes, occupancy and assignment to a dword variable.
 The save format already resolves Dominion by ship ID.
 
+### Fleet strength for diplomacy and offensives
+
+`ProtPwBegin`, `ProtPwAdd`, `ProtPwClear`, `ProtPwAddTo`,
+`ProtPwChance`, `ProtPwUnits`, `ProtPwInfo`, `ProtPwStar` and
+`ProtPwRatio` share the two force totals and defence bonus. Star
+selection uses a faction mask. The simulation uses the FPC attack,
+defence and repair functions, average range weighted by attack and mean
+speed. The chance is in thousandths. Relative advantage is bounded to
+0.75–1.33. An empty opposing force gives 1000 if the player has strength.
+The FPC implementation uses Sqrt in place of the DLL's iterative square
+root. For missing hulls it uses the cached strength where available.
+
+Synthetic tests cover ratios, masks, bonus saturation, speed, range,
+slot counts, and independent local queries. In the instrumented Voyager
+run the original `ProtDipOurStrength` returned 33 after integer conversion
+at 9795. `ProtDipBorderStrength(0)` found no border ships. A matching
+Windows run and the automatic AI decision remain unverified.
+
 ### Civilian evacuation
 
 `ProtCivStray` finds unscripted transports whose inhabited home is in
@@ -479,6 +497,18 @@ A second restart loaded that save and reached turn 9792. Neither the
 original save nor the scripts needed editing. This exercises the
 `ProtReady` branch of `g_ProtOnLoad`. It does not establish late-game
 parity. The unmodded jump and resave also passed (309 to 312).
+To repeat the controlled scenario after a Linux release build, run
+`python3 tests/build_protectorate_probe.py`. It compiles a temporary
+copy of aPlayer.pas and creates `.local/protectorate-probe/RangersProbe`.
+Use a disposable game and user profile. This test deliberately changes
+the campaign and the game will autosave. Run that binary with
+`SR_PROBE_VOYAGER=1` and a copy of Voyager at 9792, seed 1576333282,
+in system 42 before activation. Advance through turn 9799 and inspect
+standard output for seven PROBE turn lines. To test restoration, keep
+a separate copy of TurnSave.sav at 9794, restart and advance from it.
+The fixture raises an error on unexpected mode, war, ownership or count.
+Only the isolated binary contains the fixture.
+
 A separate instrumented Linux build used a copy of Voyager at 9792.
 It called the original HQ script via the interpreter, in the turn thread.
 At 9793 `ProtFactionActivate(1)` and `ProtStarMakeOurs` added system 42.

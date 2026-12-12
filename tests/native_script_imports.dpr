@@ -35,7 +35,7 @@ const
   CampaignPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Prot.dll';
   RanksPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Ranks.dll';
   RenovationPath = 'Mods\ShusRangers\ShuMercs\DATA\Script\ShuMercs_Renovation.dll';
-  Imports: array[0..111] of WideString = (
+  Imports: array[0..120] of WideString = (
     'ClearRank', 'CountRanks', 'SetRank', 'RemoveRank', 'RankVersion', 'FactionVersion', 'StarDays', 'DropHas', 'DropTake',
     'InitRanks', 'RankImages', 'LoadReset', 'TypeShow', 'PlanetFloor', 'WarInit', 'WarShow', 'WarBar', 'SetEmblem',
     'RenHQGuard', 'RenCanDock', 'ProtAltAdd', 'ProtAltCond', 'ProtAltOn', 'ProtAltOwn',
@@ -58,6 +58,8 @@ const
     'ProtShipStrength', 'ProtStarStrength',
     'ProtSpaceWin',
     'ProtDom',
+    'ProtPwBegin', 'ProtPwAdd', 'ProtPwStar', 'ProtPwClear', 'ProtPwAddTo', 'ProtPwUnits', 'ProtPwRatio', 'ProtFleetShopDaily',
+    'ProtPwInfo',
     'RenKit', 'RenSquad', 'RenEmployer', 'ProtKill', 'ProtMapVersion', 'ProtExeOk', 'ProtArmyPlan'
   );
 
@@ -711,6 +713,61 @@ begin
   end;
 end;
 
+procedure TestPower(Other: TShip);
+var
+  First, Second: TWeapon;
+begin
+  First := TWeapon(TWeapon.NewInstance);
+  Second := TWeapon(TWeapon.NewInstance);
+  try
+    // Isolate the aggregate calculation with equal cached strength and no hull.
+    Galaxy.AverageRangerStrength := 6;
+    Ship.Strength := 100;
+    Other.Strength := 100;
+    Ship.Speed := 300;
+    Other.Speed := 300;
+    First.Range := 200;
+    Second.Range := 200;
+    Ship.WeaponCount := 1;
+    Ship.Weapons[1] := First;
+    Other.WeaponCount := 1;
+    Other.Weapons[1] := Second;
+    ExpectValue('ProtPwBegin(Star,1,0)', 1);
+    ExpectValue('ProtPwUnits(1)', 1000);
+    ExpectValue('ProtPwChance()', 0);
+    ExpectValue('ProtPwAdd(Ship)', 500);
+    ExpectValue('ProtPwStar(Star,4)', 0);
+    ExpectValue('ProtPwStar(Star,9)', 1000);
+    ExpectValue('ProtPwChance()', 500);
+    ExpectValue('ProtPwAddTo(Ship,0)', 800);
+    ExpectValue('ProtPwUnits(0)', 2000);
+    ExpectValue('ProtPwInfo(0)', 1);
+    ExpectValue('ProtPwInfo(1)', 2);
+    ExpectValue('ProtPwRatio(Ship,Visitor)', 100);
+    ExpectValue('ProtPwClear(500)', 1);
+    ExpectValue('ProtPwAdd(Ship)', 1000);
+    ExpectValue('ProtPwAddTo(Visitor,1)', 167);
+    First.Range := 400;
+    ExpectValue('ProtPwBegin(Star,1,0)', 1);
+    ExpectValue('ProtPwAdd(Ship)', 556);
+    Ship.Speed := 600;
+    ExpectValue('ProtPwBegin(Star,1,0)', 1);
+    ExpectValue('ProtPwAdd(Ship)', 571);
+    Other.WeaponCount := 0;
+    ExpectValue('ProtPwBegin(Star,1,0)', 0);
+    ExpectValue('ProtPwRatio(Visitor,Ship)', 0);
+    ExpectValue('ProtPwClear(0)', 1);
+  finally
+    Ship.WeaponCount := 0;
+    Other.WeaponCount := 0;
+    Ship.Weapons[1] := nil;
+    Other.Weapons[1] := nil;
+    First.FreeInstance;
+    Second.FreeInstance;
+    Galaxy.AverageRangerStrength := 200;
+  end;
+end;
+
 procedure TestFaction;
 var
   Binding: TScriptShip;
@@ -784,6 +841,7 @@ begin
     Other.InHyperspace := False;
     Other.Strength := 1000000;
     ExpectValue('ProtShipStrength(Visitor)', 300000);
+    TestPower(Other);
     ExpectValue('ProtGuestSet(Visitor)', 1);
     Check(Player.RelationToShip(Other) = 100, 'Diplomatic guest');
     ExpectValue('ProtGuestSet(0)', 0);
@@ -994,6 +1052,15 @@ begin
         + 'ProtStarStrength = ImportedFunction("ShuMercsHQProt", "ProtStarStrength");'
         + 'ProtSpaceWin = ImportedFunction("ShuMercsHQProt", "ProtSpaceWin");'
         + 'ProtDom = ImportedFunction("ShuMercsHQProt", "ProtDom");'
+        + 'ProtPwBegin = ImportedFunction("ShuMercsHQProt", "ProtPwBegin");'
+        + 'ProtPwAdd = ImportedFunction("ShuMercsHQProt", "ProtPwAdd");'
+        + 'ProtPwStar = ImportedFunction("ShuMercsHQProt", "ProtPwStar");'
+        + 'ProtPwClear = ImportedFunction("ShuMercsHQProt", "ProtPwClear");'
+        + 'ProtPwAddTo = ImportedFunction("ShuMercsHQProt", "ProtPwAddTo");'
+        + 'ProtPwUnits = ImportedFunction("ShuMercsHQProt", "ProtPwUnits");'
+        + 'ProtPwRatio = ImportedFunction("ShuMercsHQProt", "ProtPwRatio");'
+        + 'ProtFleetShopDaily = ImportedFunction("ShuMercsHQProt", "ProtFleetShopDaily");'
+        + 'ProtPwInfo = ImportedFunction("ShuMercsHQProt", "ProtPwInfo");'
         + 'ProtArmyPlan = ImportedFunction("ShuMercsHQProt", "ProtArmyPlan");'
         + 'PlanetFloor = ImportedFunction("ShuMercsRenDll", "RenPlanetFloor");',
         Scope);
@@ -1180,7 +1247,7 @@ begin
     Check(ProtectorateBlocksCall('BABB37FE-1007-4A51-A103-DB9EBEAA4C10') and not ProtectorateBlocksCall('Other'), 'Victory messages');
     Check(ProtectorateEconomicNews and ProtectorateScore, 'News and score switches');
     ExpectImportError('Value = ImportedFunction("ShuMercsHQProt", "InvalidCampaignSignature");', 'signature argument count mismatch');
-    ExpectImportError('Value = ProtPwChance();', 'Unimplemented campaign export: ShuMercsHQProt,ProtPwChance');
+    ExpectImportError('Value = ProtFleetShopDaily();', 'Unimplemented campaign export: ShuMercsHQProt,ProtFleetShopDaily');
     ExpectImportError('Value = ImportedFunction("ShuMercsHQRanks", "UnknownFunction");', 'UnknownFunction');
     TestFaction;
     ResetShuMercsNative;
