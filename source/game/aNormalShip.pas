@@ -85,6 +85,7 @@ implementation
 
 uses
 {$IFDEF NATIVE_SHUMERCS}
+  ProtectorateNative,
   ShuMercsNative,
 {$ENDIF}
   GameDiagnostics,
@@ -583,6 +584,9 @@ var
       stRanger:
         if ((Victim as TRanger).GetDominantCareer <> rcPirate)
             and (Victim.OwnerId <> oiPirate)
+{$IFDEF NATIVE_SHUMERCS}
+            and not ProtectorateMercenaryKill(Victim)
+{$ENDIF}
             and not (Victim as TRanger).ExcludedFromRating then
         begin
           Inc(Ship.RangerKillCount);
@@ -654,6 +658,9 @@ begin
   RankReward := 0;
   PirateReward := 0;
   Inc(TotalShipKillCount);
+{$IFDEF NATIVE_SHUMERCS}
+  ProtectorateRecordKill(Self, Victim);
+{$ENDIF}
   if CurrentStanding = ssCustom then
     Exit;
   if Victim.CurrentStanding = ssCustom then
@@ -709,7 +716,11 @@ begin
     end
     else
     begin
-      if not QuestTargetKill then
+      if not QuestTargetKill
+{$IFDEF NATIVE_SHUMERCS}
+          and not ProtectorateMercenaryKill(Victim)
+{$ENDIF}
+          then
       begin
         IncrementWordSaturating(CurrentSystemKills.Normal);
         if (PartnerShip <> nil)

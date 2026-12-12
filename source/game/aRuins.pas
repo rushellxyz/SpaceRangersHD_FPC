@@ -241,6 +241,9 @@ const
 implementation
 
 uses
+{$IFDEF NATIVE_SHUMERCS}
+  ShuMercsNative,
+{$ENDIF}
   GameDiagnostics,
   Classes,
   aWarrior,
@@ -2782,6 +2785,10 @@ end;
 
 function TRuins.CanDock(Ship: TShip): Boolean;
 begin
+{$IFDEF NATIVE_SHUMERCS}
+  if RenovationBlocksDocking(TypeNameOverrideKey, Ship) then
+    Exit(False);
+{$ENDIF}
   Result := False;
   if InNormalSpace
       and (Ship.EnemyShip <> Self)

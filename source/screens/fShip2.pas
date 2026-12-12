@@ -7520,11 +7520,16 @@ procedure TfShip2.ShowEquipmentInfo(Item: TItem; FromStorage: Boolean);
 var
   Equipment: TEquipment;
   Origin: Integer;
-  Text: WideString;
+  Text, Ownership: WideString;
   SpecialHull: Boolean;
   BarWidth, CapWidth, MinimumWidth: Integer;
 begin
   Equipment := Item as TEquipment;
+  Ownership := '';
+{$IFDEF NATIVE_SHUMERCS}
+  if Equipment <> nil then
+    Ownership := RenovationOwnership(Equipment.NoDropFlag);
+{$ENDIF}
   if Equipment = nil then
   begin
     DisplayedItemKey := 0;
@@ -7627,7 +7632,7 @@ begin
             and (PlayerHoldShip.GetHull = Equipment);
     if (Item.ItemType = t_Hull) and not SpecialHull then
     begin
-      EquipmentShopScreen.RefreshHullInfo(Self, Item as THull, Equipment.GetInfoText(TextHighlightColorTag, PlayerHoldShip), True);
+      EquipmentShopScreen.RefreshHullInfo(Self, Item as THull, Ownership + Equipment.GetInfoText(TextHighlightColorTag, PlayerHoldShip), True);
       ItemInfoWindow.SetActive(False);
       GetByName('InfoHullImage').SetActive(False);
       if PlayerHoldShip.GetHull = Equipment then
@@ -7700,7 +7705,7 @@ begin
       end;
       ItemNameLabel.SetText('');
       ItemNameLabel.SetText(WrapTextInColor(Equipment.GetDisplayName, InfoNameColorTag));
-      ItemDescriptionLabel.SetText(Equipment.GetInfoText(TextHighlightColorTag, PlayerHoldShip));
+      ItemDescriptionLabel.SetText(Ownership + Equipment.GetInfoText(TextHighlightColorTag, PlayerHoldShip));
       ItemSizeLabel.SetText(IntToStr(Equipment.Weight));
       ItemPriceLabel.SetText(IntToStr(Equipment.Cost));
       with ItemRaceImage do
@@ -8499,6 +8504,9 @@ begin
   if (SelectedHoldKind in [phkEquipment, phkArtefact])
       and (SelectedHoldItem <> nil)
       and (SelectedHoldItem.NoDropFlag > 0)
+{$IFDEF NATIVE_SHUMERCS}
+      and not ((PlayerHoldShip = GetPlayer) and RenovationKitStorage(SelectedHoldItem.NoDropFlag, GetLocalStorageOwner))
+{$ENDIF}
       and (SelectedHoldOrigin <> 1) then
   begin
     ShowNoDropMessage(SelectedHoldItem.NoDropFlag);

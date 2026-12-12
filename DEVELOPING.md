@@ -129,7 +129,24 @@ Clones retain the original failure and share its logging identity. Workers log
 terminal failures where they occur. C callbacks return an error after capture;
 raise only after returning to Pascal, never through C.
 
-## ShuMercs native script imports
+## ShuMercs and Rise of the Protectorate
+
+New games with the original mod files and `ProtectorateMapDll` enabled
+work through generation, the opening turns, saving, reloading and takeoff.
+**Campaign support is incomplete.** In particular, the player HQ can
+activate the faction simulation, which still requires additional engine
+hooks. Keep a backup of any existing campaign before testing.
+
+Both integrations default to enabled. In the user profile's `CFG.TXT`,
+set `ProtectorateCompatibility=No` to disable the Ranks and Prot libraries
+or `ShuMercsCompatibility=No` to disable Renovation. Restart the game
+after editing. Removing the lines restores the defaults. The switches
+control native imports independently of the mod list. Disable dependent
+mods as well when playing with compatibility off. A request for a disabled
+library produces an explicit error. The build flag
+`-dDISABLE_SHUMERCS_NATIVE` omits both integrations.
+
+### Import handling
 
 The FPC host resolves `ImportedFunction(library, function)` against the
 `Data.ScriptLibs` declarations in the merged configuration. A declaration can
@@ -139,7 +156,18 @@ converts script values into callback arguments, keeping object handles at
 pointer width. This path never calls the operating system's DLL loader.
 Set `SR_LOG_LEVEL=debug` to log individual bindings under `script-import`.
 
-The audited Windows files are PE32 DLLs for i386. Both import
+The mod binds many exports in advance, including functions called only
+after founding a faction. `ProtectorateNative.RegisterExports` lists
+audited signatures for these deferred imports. The registry validates
+types and preserves the script alias when saving. At the first deferred
+binding per library the log reports partial support. An actual call to
+one of these entries raises `EScriptImportError` with its name before
+producing a result. Unknown imports and signature mismatches still fail
+during binding. Optional save rebinding keeps the identity for diagnostics.
+
+### DLL versions and native implementations
+
+The audited Windows files are PE32 DLLs for i386. All three import
 `KERNEL32.dll` and `OLEAUT32.dll`. The former supplies process/module and
 memory protection functions, and the latter supplies BSTR allocation and
 cleanup. Renovation also imports virtual memory queries and allocation and
@@ -180,59 +208,80 @@ mod's controls and passes the script's clamped progress to the rendering
 thread. The emblem override applies to the visual ship badge.
 
 **`ShuMercs_Renovation.dll`** (SHA-256
-`e6b825be084dd5db1ba8aadc3a7b28a083ffd16a48b9b971d9ee6e6b79306001`)
-has 37 exports.
+`343b4bbf8f60230558c7e4741fe12e48b9a97be11d3bb35561a4542e45c19ac8`)
+has 38 named exports in the tested revision.
 
-- Ported in Pascal are `RenStarDays`, `RenDropHas`, `RenDropTake`,
-  `RenTypeShow`, `RenPlanetFloor` and `RenLoadReset`. The first three
-  read the saved days-since-visit field and check or extract an item from a
-  ship's guaranteed death drops. Extraction leaves the object alive for the
-  caller to move or free. The title override uses the existing ship type,
-  full-name and character-name methods. The relation floor keeps the
-  player's effective relation at 30 or above on the selected planet.
-- Still require a port are `RenBail`, `RenBdTest`, `RenBuyDrop`, `RenCargoTest`,
-  `RenDllOn`, `RenDllTest`, `RenDocsWindow`, `RenEmbTest`, `RenEmployer`,
-  `RenEmployerTest`, `RenHQGuard`, `RenHQTest`, `RenHopeTest`, `RenHqlTest`,
-  `RenKit`, `RenLibTest`, `RenMusTest`, `RenOp`,
-  `RenPwTest`, `RenReloc`, `RenRelocTest`, `RenSab`,
-  `RenSabOpen`, `RenSabTest`, `RenSpy`, `RenSpyTest`, `RenSquad`,
-  `RenSquadTest`, `RenTypeTest`, `RenWatch` and `RenWatchTest`.
+- `RenStarDays`, `RenDropHas` and `RenDropTake` read the saved days since
+  a visit and check or extract guaranteed death drops. Extraction leaves
+  the item alive for the caller.
+- `RenTypeShow` overrides the player's title and character name.
+  `RenPlanetFloor` sets a minimum player relation of 30 on one planet.
+- `RenHQGuard` keeps NPCs out of mercenary HQs and adjusts the trade
+  reserve of rangers carrying protected kits. `RenCanDock` queries the
+  player's permissions through `TRuins.CanDock`.
+- `RenKit` supplies ownership labels for equipment flags 41–43 and
+  permits storage at the corresponding organization's HQ. `RenSquad`
+  and `RenEmployer` restore ship labels and squad membership.
+- `RenLoadReset` clears transient title, planet, squad and employer
+  state. Installed rules and kit labels persist until galaxy teardown.
+  The original checks and restores Delphi UI objects in memory. The port
+  reads current native state at each UI update.
 
-`RenLoadReset` at RVA `$D4B0` clears transient fields used by multiple
-features and calls an internal routine at RVA `$D5B0`. That routine checks
-tracked Delphi UI objects with `VirtualQuery`, calls into their control
-handlers to restore state and clears its list. The native reset clears the
-ported title and planet selection, retaining their installed status. The
-other features must extend the native reset as their state and UI paths are
-ported. `RenHQGuard` installs more than a docking check. It installs or
-shares several patches, including the station permission and faction
-paths and the sabotage-related hook setup. The mod calls it on turn 1
-and ignores the returned capability bits. A partial docking implementation
-would therefore allow play with missing HQ behavior.
+The remaining exports, including sabotage, espionage and relocation,
+are unavailable. Porting docking rules does not install the Windows
+sabotage hooks.
 
 **`ShuMercsHQ_Prot.dll`** (SHA-256
-`54f0beb274ffb84ae05dabc58bd90cd852fb668807d8b31cd065dd8d2d29cd45`)
-is a separate PE32 i386 DLL with 183 named exports and the same system DLL
-dependencies. `ProtectorateMapDll` is enabled in the audited configuration.
-The initial script has a block of imports for this DLL, and the load-time
-`ProtLibLink` imports it when that setting is enabled. It handles more
-than map display. The script also relies on it for territory, military
-orders, faction diplomacy, operatives, news, save emblems and campaign
-endings. Some of these calls, including alternate text and campaign
-event controls, are made directly by `ProtCondSync`. The remaining
-integration needs ports in the corresponding gameplay systems.
+`00373d8c3cb446cd515afc0d19994bd72bfe6787776148d25d4f8bc92c0f462a`)
+has 184 named exports. The DLL reports map API version 25.
+`ProtExeOk` returns the probe's no-PE result on the native Linux and
+Android hosts. There is no Windows code loading or address patching.
 
-Required imports with no registered implementation raise
-`EScriptImportError`. Optional save rebinding logs the failure and keeps
-the import identity so that an attempted call can report it. Linux
-reproduction with the original mod files still stops at `ProtFactionInit`
-when loading the Voyager HQ save and at `RenHQGuard` when advancing the
-first turn of generation with both mods enabled.
+`source/mods/ProtectorateNative.pas` implements the startup and early
+load paths of `ProtCondSync`, `g_ProtOnLoad` and related script functions.
+These include alternative localization keys, territory membership and
+reset, radio filters, economic news, mercenary relations and kill rules,
+bounty text, module faction labels, self-follow prevention and an HQ
+docking callback. `StarHostileFaction` reads the system's custom faction
+after validating its handle. The score badge applies to the current
+in-memory entry. The save and high-score formats are unchanged.
+`ProtKill` supports clearing the battle cache and querying counts by
+side (actions 0 and 2–4). Other actions raise an explicit error.
 
-After a Linux x86-64 release build, run
-`python3 tests/run_native_script_imports.py`. The integration tests use
-synthetic `ScriptLibs` declarations in the real script interpreter and
-require no asset files or DLLs.
+The scripts test `ProtReady()` using the size of `PlayerHQMainArray`
+(at least 12 sections) and `ProtPWState <> 2`. When this becomes true,
+`ProtDaily` can enter `ProtFactionSync`. This needs the eight Ranks hooks
+and two additional `ProtX28` hooks described above. In particular, a
+constant success mask would leave faction war, star ownership and ship
+interaction rules inconsistent with the script. Further campaign paths
+also need military orders, operative management and map rendering.
+The current list of deferred imports is in `RegisterExports`.
+
+### Verification
+
+Build a Linux x86-64 release, then run
+`python3 tests/run_native_script_imports.py`. The tests use the real
+interpreter with synthetic `ScriptLibs` declarations, without game assets.
+For an end-to-end check use a separate user profile with the original
+game data and active mod list, including ShuMercs, ShuMercsHQ and Rise
+of the Protectorate. Leave the mod files and DLL options unchanged.
+
+1. Start a new game. Check for the three built-in library paths in
+   `rangers-fpc.log`, generation reaching turn 301 and the government
+   screen opening.
+2. Advance three turns, save with F5 and restart. Load the quicksave,
+   open the hangar, take off and advance in space. Check the seed and
+   turn in the save log and look for script errors.
+3. Separately test an existing HQ save and a save without mods.
+   Verify that the latter still jumps to another star and resaves with
+   the compatibility option both enabled and disabled.
+
+On Linux the 128-mod profile reached turn 304, reloaded the same seed
+and reached the star map and turn 306. The existing Voyager HQ save
+opened in the hangar at turn 9770. Taking off from that save exposed
+the outstanding `ProtDaily → ProtFactionSync → ProtFactionInit` call.
+The unmodded jump and resave passed in both configurations. Android
+ARM64 was cross-compiled and packaged. Device testing is outstanding.
 
 ## Formatting
 

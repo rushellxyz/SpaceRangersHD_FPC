@@ -33,6 +33,10 @@ type
     PlayerName: WideString;
     PortraitFaceId: Integer;
     PilotRace: TOwnerId;
+{$IFDEF NATIVE_SHUMERCS}
+    ProtectorateBadge: Boolean;
+{$ENDIF}
+
     FinishedTurn: Integer;
     Rank: TShipRank;
     PirateRank: TShipRank;
@@ -61,6 +65,7 @@ type
     Exported: Boolean;
     constructor Create;
     destructor Destroy; override;
+    function BadgeName: WideString;
     procedure CapturePlayer(Victory: Boolean);
     procedure RecalculateDifficultyPercent;
     procedure RecalculateTotalScore;
@@ -104,6 +109,9 @@ type
 implementation
 
 uses
+{$IFDEF NATIVE_SHUMERCS}
+  ProtectorateNative,
+{$ENDIF}
   GameDiagnostics,
   GI_Main,
   aKling,
@@ -145,6 +153,15 @@ begin
   inherited Destroy;
 end;
 
+function TfScoreUnit.BadgeName: WideString;
+begin
+{$IFDEF NATIVE_SHUMERCS}
+  if ProtectorateBadge then
+    Exit('Protectorate');
+{$ENDIF}
+  Result := OwnerInfo[RaceToOwner(PilotRace)].InternalName;
+end;
+
 procedure TfScoreUnit.CapturePlayer(Victory: Boolean);
 var
   Skill: TPilotSkill;
@@ -155,6 +172,9 @@ begin
   PlayerName := GetPlayer.Name;
   PortraitFaceId := GetPlayer.PortraitFaceId;
   PilotRace := GetPlayer.PilotRace;
+{$IFDEF NATIVE_SHUMERCS}
+  ProtectorateBadge := ProtectorateScore;
+{$ENDIF}
   for Difficulty := Low(DifficultyLevels) to High(DifficultyLevels) do
     DifficultyLevels[Difficulty] := Galaxy.DifficultyLevels[Difficulty];
   Disqualified :=
@@ -1426,7 +1446,7 @@ begin
       SetImagePath(
           'GI,Bm.FormScore2.'
               + GiResourceSuffix
-              + OwnerInfo[RaceToOwner(TfScoreUnit(Entries[Sender.UserValue]).PilotRace)].InternalName
+              + TfScoreUnit(Entries[Sender.UserValue]).BadgeName
               + 'A'
       );
   end;
@@ -1441,7 +1461,7 @@ begin
       SetImagePath(
           'GI,Bm.FormScore2.'
               + GiResourceSuffix
-              + OwnerInfo[RaceToOwner(TfScoreUnit(Entries[Sender.UserValue]).PilotRace)].InternalName
+              + TfScoreUnit(Entries[Sender.UserValue]).BadgeName
               + 'N'
       );
   end;
@@ -1539,9 +1559,9 @@ begin
     Selected := I = SelectedIndex;
     with GetByName(WideString('Slot' + IntToStr(I) + 'Active')) as TImageGI do
       if Selected then
-        SetImagePath('GI,Bm.FormScore2.' + GiResourceSuffix + OwnerInfo[RaceToOwner(Entry.PilotRace)].InternalName + 'D')
+        SetImagePath('GI,Bm.FormScore2.' + GiResourceSuffix + Entry.BadgeName + 'D')
       else
-        SetImagePath('GI,Bm.FormScore2.' + GiResourceSuffix + OwnerInfo[RaceToOwner(Entry.PilotRace)].InternalName + 'N');
+        SetImagePath('GI,Bm.FormScore2.' + GiResourceSuffix + Entry.BadgeName + 'N');
     with GetByName(WideString('Slot' + IntToStr(I) + 'Nom')) as TLabelGI do
     begin
       if Selected then

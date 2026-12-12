@@ -10,6 +10,7 @@ uses
   EC_Expression;
 
 procedure RegisterNativeScriptFunction(const LibraryName, Signature: WideString; Callback: TExpressionCallback);
+procedure SetNativeScriptLibraryEnabled(const Path: WideString; Enabled: Boolean);
 function LoadNativeScriptLibrary(const Path: WideString): Cardinal;
 function FreeNativeScriptLibrary(Handle: Cardinal): Boolean;
 function NativeScriptLibraryName(Handle: Cardinal): WideString;
@@ -32,7 +33,10 @@ type
     Callback: TExpressionCallback;
   end;
 var
-  Libraries: array of WideString;
+  Libraries: array of record
+    Key: WideString;
+    Disabled, DeferredReported: Boolean;
+  end;
   NativeExports: array of TNativeExport;
 
 function LibraryKey(const Path: WideString; BaseNameOnly: Boolean): WideString;
@@ -61,9 +65,18 @@ var
   I: Integer;
 begin
   for I := 0 to High(Libraries) do
-    if Libraries[I] = Key then
+    if Libraries[I].Key = Key then
       Exit(I + 1);
   Result := 0;
+end;
+
+procedure SetNativeScriptLibraryEnabled(const Path: WideString; Enabled: Boolean);
+var
+  Handle: Cardinal;
+begin
+  Handle := FindLibrary(LibraryKey(Path, False));
+  if Handle <> 0 then
+    Libraries[Handle - 1].Disabled := not Enabled;
 end;
 
 function LoadNativeScriptLibrary(const Path: WideString): Cardinal;
@@ -71,6 +84,8 @@ begin
   Result := FindLibrary(LibraryKey(Path, False));
   if Result = 0 then
     Result := FindLibrary(LibraryKey(Path, True));
+  if (Result <> 0) and Libraries[Result - 1].Disabled then
+    raise EScriptImportError.Create('Native compatibility disabled in CFG.TXT for ' + Path);
 end;
 
 function FreeNativeScriptLibrary(Handle: Cardinal): Boolean;
@@ -83,7 +98,7 @@ function NativeScriptLibraryName(Handle: Cardinal): WideString;
 begin
   if not FreeNativeScriptLibrary(Handle) then
     raise ExceptionExpressionEC.Create('Unknown native script library');
-  Result := Libraries[Handle - 1];
+  Result := Libraries[Handle - 1].Key;
 end;
 
 procedure RegisterNativeScriptFunction(const LibraryName, Signature: WideString; Callback: TExpressionCallback);
@@ -101,7 +116,7 @@ begin
       raise ExceptionExpressionEC.Create('Too many native script libraries');
     SetLength(Libraries, Length(Libraries) + 1);
     Handle := Length(Libraries);
-    Libraries[Handle - 1] := Key;
+    Libraries[Handle - 1].Key := Key;
   end;
   // Registration can be repeated while rebuilding the script scope.
   for I := 0 to High(NativeExports) do
@@ -164,6 +179,12 @@ begin
       Cell := Cell.Resolve;
       if Cell.Kind <> vkLibraryFun then
         Cell.ConvertToKind(vkLibraryFun);
+      if not Assigned(NativeExports[I].Callback) and not Libraries[Handle - 1].DeferredReported then
+      begin
+        LogGameMessage(gllInfo, 'script-import', 'Partial campaign support for ' + NativeScriptLibraryName(Handle)
+            + '. Calls to unimplemented exports will raise an error. First deferred import is ' + ExportName);
+        Libraries[Handle - 1].DeferredReported := True;
+      end;
       Cell.SetLibrarySignature(Data);
       Exit(True);
     end;
@@ -199,6 +220,8 @@ begin
   Slot := Cell.LibraryFunData[1];
   if (Slot < 1) or (Slot > Length(NativeExports)) then
     raise EScriptImportError.Create('Unresolved native library function: ' + Cell.GetString);
+  if not Assigned(NativeExports[Slot - 1].Callback) then
+    raise EScriptImportError.Create('Unimplemented campaign export: ' + Cell.GetString + ' (' + NativeExports[Slot - 1].Name + ')');
   if Length(Cell.LibraryFunData) <> Length(av) + 1 then
     raise EScriptImportError.Create('Wrong argument count calling ' + Cell.GetString + ' (expected ' + IntToStr(Length(Cell.LibraryFunData) - 2)
         + ', got ' + IntToStr(Length(av) - 1) + ')');

@@ -1138,6 +1138,9 @@ begin
   else
     Result := 50;
   end;
+{$IFDEF NATIVE_SHUMERCS}
+  Result := RenovationCargoReserve(Self, Result);
+{$ENDIF}
 end;
 
 function TRanger.GetObjectInfoText(Instance: TObject): WideString;

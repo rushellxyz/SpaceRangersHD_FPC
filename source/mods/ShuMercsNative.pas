@@ -4,6 +4,12 @@ unit ShuMercsNative;
 
 interface
 
+function RenovationOwnership(Flag: Byte): WideString;
+function RenovationKitStorage(Flag: Byte; Location: TObject): Boolean;
+function RenovationShipLabel(Ship: TObject): WideString;
+function RenovationBlocksDocking(const StationType: WideString; Ship: TObject): Boolean;
+function RenovationCargoReserve(Ship: TObject; Desired: Integer): Integer;
+procedure ConfigureRenovation(Enabled: Boolean);
 procedure ResetShuMercsNative;
 function ProtectorateRankTextKey(ShipId: Cardinal; const Field: WideString; NextRank: Boolean = False): WideString;
 function ProtectorateRankImage(ShipId: Cardinal; const Form: WideString): WideString;
@@ -16,6 +22,7 @@ function ApplyRenovationPlanetFloor(Planet, Ship: TObject; Relation: Byte): Byte
 implementation
 
 uses
+  ProtectorateNative,
   Math,
   SysUtils,
   EC_Data,
@@ -28,6 +35,7 @@ uses
   aItem,
   aPlanet,
   aPlayer,
+  aRuins,
   aShip;
 
 const
@@ -45,17 +53,35 @@ var
   end;
   RankCount: Integer;
   RanksInitialized, RankImagesAvailable: Boolean;
-  WarBarReady: Boolean;
+  WarBarReady, HQGuardEnabled: Boolean;
   WarBarProgress: LongInt = -1;
   EmblemShip: TShip;
   EmblemShipId: Cardinal;
   PlayerTitleEnabled, PlayerTitleInstalled, PlanetFloorInstalled: Boolean;
   PlayerTypeTitle, PlayerCharacterTitle: WideString;
+  KitOwner: array[41..43] of WideString;
+  Squad: array[0..15] of record
+    Ship: TShip;
+    Id: Cardinal;
+  end;
+  SquadCount: Integer;
+  SquadLabel, EmployerLabel: WideString;
+  Employer: TShip;
+  EmployerId: Cardinal;
   FloorPlanet: TPlanet;
   FloorPlanetId: Cardinal;
 
+procedure ConfigureRenovation(Enabled: Boolean);
+begin
+  SetNativeScriptLibraryEnabled(RenovationLibrary, Enabled);
+end;
+
 procedure ResetRenovationState;
 begin
+  SquadCount := 0;
+  SquadLabel := '';
+  Employer := nil;
+  EmployerLabel := '';
   PlayerTitleEnabled := False;
   FloorPlanet := nil;
   FloorPlanetId := 0;
@@ -65,10 +91,15 @@ procedure ResetShuMercsNative;
 begin
   EnterCriticalSection(StateLock);
   try
+    ResetProtectorate;
+    KitOwner[41] := '';
+    KitOwner[42] := '';
+    KitOwner[43] := '';
     RankCount := 0;
     RanksInitialized := False;
     RankImagesAvailable := False;
     WarBarReady := False;
+    HQGuardEnabled := False;
     InterlockedExchange(WarBarProgress, -1);
     EmblemShip := nil;
     EmblemShipId := 0;
@@ -378,6 +409,189 @@ begin
   Args[0].SetInt(CheckDeathDrop(Args, True));
 end;
 
+procedure SetKit(Args: array of TVarEC; Code: TCodeEC);
+var
+  I: Integer;
+begin
+  EnterCriticalSection(StateLock);
+  try
+    for I := 41 to 43 do
+      KitOwner[I] := Copy(Args[I - 40].GetString, 1, 383);
+    Args[0].SetInt($60);
+  finally
+    LeaveCriticalSection(StateLock);
+  end;
+end;
+
+function RenovationOwnership(Flag: Byte): WideString;
+begin
+  Result := '';
+  if not (Flag in [41..43]) then
+    Exit;
+  EnterCriticalSection(StateLock);
+  try
+    Result := KitOwner[Flag];
+    if Result <> '' then
+      Result := Result + #13#10;
+  finally
+    LeaveCriticalSection(StateLock);
+  end;
+end;
+
+function RenovationKitStorage(Flag: Byte; Location: TObject): Boolean;
+const
+  Organizations: array[41..43] of WideString = ('RedAxes', 'Atlant', 'Faeyangelion');
+var
+  Station: TShip;
+begin
+  Result := False;
+  if not (Flag in [41..43]) or not (Location is TRuins) or (RenovationOwnership(Flag) = '') then
+    Exit;
+  Station := TShip(Location);
+  Result := ((Station.TypeNameOverrideKey = 'MercHQ') or (Station.TypeNameOverrideKey = 'MercHQ_licensed'))
+      and (Station.GetFactionNameKey = 'SubFaction' + Organizations[Flag] + 'FixedStanding');
+end;
+
+function SquadIndex(Ship: TShip): Integer;
+begin
+  for Result := 0 to SquadCount - 1 do
+    if (Squad[Result].Ship = Ship) and (Squad[Result].Id = Ship.Id) then
+      Exit;
+  Result := -1;
+end;
+
+procedure SetSquad(Args: array of TVarEC; Code: TCodeEC);
+var
+  Ship: TShip;
+  Index: Integer;
+begin
+  Ship := TShip(CheckedObject(Args[2].GetDword, TShip));
+  EnterCriticalSection(StateLock);
+  try
+    SquadLabel := Args[3].GetString;
+    if Args[1].GetInt = 0 then
+      SquadCount := 0
+    else if Ship <> nil then
+    begin
+      Index := SquadIndex(Ship);
+      if (Args[1].GetInt = 1) and (Index < 0) and (SquadCount < Length(Squad)) then
+      begin
+        Squad[SquadCount].Ship := Ship;
+        Squad[SquadCount].Id := Ship.Id;
+        Inc(SquadCount);
+      end
+      else if (Args[1].GetInt = 2) and (Index >= 0) then
+      begin
+        Dec(SquadCount);
+        Squad[Index] := Squad[SquadCount];
+      end;
+    end;
+    Args[0].SetInt(1);
+  finally
+    LeaveCriticalSection(StateLock);
+  end;
+end;
+
+procedure SetEmployer(Args: array of TVarEC; Code: TCodeEC);
+begin
+  EnterCriticalSection(StateLock);
+  try
+    Employer := TShip(CheckedObject(Args[1].GetDword, TShip));
+    if Employer <> nil then
+      EmployerId := Employer.Id;
+    EmployerLabel := Args[2].GetString;
+    Args[0].SetInt(1);
+  finally
+    LeaveCriticalSection(StateLock);
+  end;
+end;
+
+// Access the transient squad list under StateLock. Both address and ID must
+// still match in case a destroyed ship's address has been reused.
+function IsSquadMember(Ship: TShip): Boolean;
+begin
+  Result := (SquadCount > 0) and (Ship.PartnerShip <> nil) and (Ship.PartnerShip = GetPlayer) and (SquadIndex(Ship) >= 0);
+end;
+
+function RenovationShipLabel(Ship: TObject): WideString;
+begin
+  Result := '';
+  EnterCriticalSection(StateLock);
+  try
+    if (Employer <> nil) and (Ship = Employer) and (TShip(Ship).Id = EmployerId) then
+      Result := EmployerLabel
+    else if IsSquadMember(TShip(Ship)) then
+      Result := SquadLabel;
+  finally
+    LeaveCriticalSection(StateLock);
+  end;
+end;
+
+procedure HQGuard(Args: array of TVarEC; Code: TCodeEC);
+begin
+  // These rules stay installed across RenLoadReset, until galaxy teardown.
+  HQGuardEnabled := True;
+  Args[0].SetInt(3);
+end;
+
+function RenovationBlocksDocking(const StationType: WideString; Ship: TObject): Boolean;
+begin
+  Result := HQGuardEnabled and (Ship <> GetPlayer) and ((StationType = 'MercHQ') or (StationType = 'MercHQ_licensed'));
+end;
+
+procedure CanDock(Args: array of TVarEC; Code: TCodeEC);
+var
+  Station: TRuins;
+begin
+  Station := TRuins(CheckedObject(Args[1].GetDword, TRuins));
+  if (Station = nil) or (GetPlayer = nil) then
+    Args[0].SetInt(-1)
+  else
+    Args[0].SetInt(Ord(Station.CanDock(GetPlayer)));
+end;
+
+function RenovationCargoReserve(Ship: TObject; Desired: Integer): Integer;
+var
+  Ranger: TShip;
+  Remaining, I: Integer;
+  HasKit: Boolean;
+
+  procedure CountItem(Item: TItem);
+  begin
+    // RenKitCode is 40 + organization number. Other protected cargo alone
+    // must not change an ordinary ranger's trade and landing decisions.
+    if Item.NoDropFlag in [41..43] then
+      HasKit := True;
+    if (Item.NoDropFlag <> 0) or (Item.ScriptItem <> nil) or ((Item is TEquipment) and (TEquipment(Item).EquippedFlag <> 0)) then
+      Dec(Remaining, Item.Weight);
+  end;
+
+begin
+  Result := Desired;
+  if (Desired <= 0) or (Ship = GetPlayer) then
+    Exit;
+  Ranger := TShip(Ship);
+  EnterCriticalSection(StateLock);
+  try
+    if IsSquadMember(Ranger) then
+      Exit(0);
+    if not HQGuardEnabled then
+      Exit;
+  finally
+    LeaveCriticalSection(StateLock);
+  end;
+  if Ranger.GetHull = nil then
+    Exit;
+  HasKit := False;
+  Remaining := Ranger.GetHull.Weight;
+  for I := 1 to Ranger.Inventory.Count - 1 do
+    CountItem(Ranger.Inventory[I]);
+  for I := 0 to Ranger.Artefacts.Count - 1 do
+    CountItem(Ranger.Artefacts[I]);
+  if HasKit then
+    Result := EnsureRange(Remaining, 0, Desired);
+end;
+
 procedure LoadReset(Args: array of TVarEC; Code: TCodeEC);
 begin
   EnterCriticalSection(StateLock);
@@ -472,6 +686,11 @@ initialization
   RegisterNativeScriptFunction(RanksLibrary, 'int,ProtRanksCount', @RankGetCount);
   RegisterNativeScriptFunction(RanksLibrary, 'int,ProtRanksVersion', @RankGetVersion);
   RegisterNativeScriptFunction(RanksLibrary, 'int,ProtFactionVersion', @FactionGetVersion);
+  RegisterNativeScriptFunction(RenovationLibrary, 'int,RenKit,str,str,str', @SetKit);
+  RegisterNativeScriptFunction(RenovationLibrary, 'int,RenSquad,int,dword,str', @SetSquad);
+  RegisterNativeScriptFunction(RenovationLibrary, 'int,RenEmployer,dword,str', @SetEmployer);
+  RegisterNativeScriptFunction(RenovationLibrary, 'int,RenHQGuard,int', @HQGuard);
+  RegisterNativeScriptFunction(RenovationLibrary, 'int,RenCanDock,dword', @CanDock);
   RegisterNativeScriptFunction(RenovationLibrary, 'int,RenStarDays,dword', @StarDays);
   RegisterNativeScriptFunction(RenovationLibrary, 'int,RenDropHas,dword,dword', @DropHas);
   RegisterNativeScriptFunction(RenovationLibrary, 'int,RenDropTake,dword,dword', @DropTake);

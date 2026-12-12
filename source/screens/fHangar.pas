@@ -1429,13 +1429,7 @@ begin
   Ship.ScriptItemsAct(satOnShowingShipInfo, nil, nil, 0);
   if GetPlayer <> Ship then
   begin
-    (GetByName('InfoShipName') as TLabelGI).SetText(WrapTextInColor(Ship.GetFullName(' '), InfoNameColorTag));
-    if (Ship <> nil) and (GetPlayer = Ship.PartnerShip) then
-      (GetByName('InfoShipName') as TLabelGI)
-          .SetText(
-              (GetByName('InfoShipName') as TLabelGI).GetText
-                  + #13#10
-                  + WrapTextInColor(LookupLocalizedTextByKey('FormInfo.Partner'), TextHighlightColorTag));
+    (GetByName('InfoShipName') as TLabelGI).SetText(Ship.GetMapCaption);
     if (Ship is TKling)
         and ((Ship as TKling).ActiveProgramAppliedTurn > 0)
         and ((Ship as TKling).ActiveProgramId in [prgShipwreck..prgDisconnection]) then

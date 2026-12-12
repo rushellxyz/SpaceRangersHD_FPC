@@ -2,6 +2,7 @@ program NativeScriptImports;
 
 uses
   cthreads,
+  Classes,
   SysUtils,
   EC_BlockPar,
   EC_Data,
@@ -18,14 +19,20 @@ uses
   aPlayer,
   aScript,
   aShip,
+  ProtectorateNative,
   ShuMercsNative;
 
 const
+  CampaignPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Prot.dll';
   RanksPath = 'Mods\ShusRangers\RiseOfTheProtectorate\DATA\Script\ShuMercsHQ_Ranks.dll';
   RenovationPath = 'Mods\ShusRangers\ShuMercs\DATA\Script\ShuMercs_Renovation.dll';
-  Imports: array[0..17] of WideString = (
+  Imports: array[0..42] of WideString = (
     'ClearRank', 'CountRanks', 'SetRank', 'RemoveRank', 'RankVersion', 'FactionVersion', 'StarDays', 'DropHas', 'DropTake',
-    'InitRanks', 'RankImages', 'LoadReset', 'TypeShow', 'PlanetFloor', 'WarInit', 'WarShow', 'WarBar', 'SetEmblem'
+    'InitRanks', 'RankImages', 'LoadReset', 'TypeShow', 'PlanetFloor', 'WarInit', 'WarShow', 'WarBar', 'SetEmblem',
+    'RenHQGuard', 'RenCanDock', 'ProtAltAdd', 'ProtAltCond', 'ProtAltOn', 'ProtAltOwn',
+    'ProtSeriesSet', 'ProtEconNews', 'ProtCallBlock', 'ProtScoreMark', 'ProtSelfFollow', 'ProtTerrSet',
+    'ProtTerrMode', 'ProtTerrHasDll', 'ProtBountyLine', 'ProtMercKill', 'ProtRelInit', 'ProtRelSet',
+    'RenKit', 'RenSquad', 'RenEmployer', 'ProtKill', 'ProtMapVersion', 'ProtExeOk', 'ProtArmyPlan'
   );
 
 var
@@ -35,6 +42,7 @@ var
   AssetDefinitions, Bitmaps, ShipIcons, RatingIcons: TBlockParEC;
   Star: TStar;
   Ship: TShip;
+  Bounty: TCustomShipInfo;
   Player: TPlayer;
   Planet: TPlanet;
   OriginalEncodedPlayer: PtrUInt;
@@ -60,6 +68,7 @@ begin
   except
     on E: EScriptImportError do
     begin
+      Check(E.Report <> nil, E.Message);
       Check(Pos(Fragment, E.Report.OriginalMessage) > 0, E.Message);
       Exit;
     end;
@@ -106,8 +115,20 @@ begin
     Definition.AddParam('RenLoadReset', 'int,RenLoadReset,int');
     Definition.AddParam('RenTypeShow', 'int,RenTypeShow,int,str,str');
     Definition.AddParam('RenPlanetFloor', 'int,RenPlanetFloor,dword');
+    Definition := Definitions.AddChildBlock('ShuMercsHQProt');
+    Definition.AddParam('Path', CampaignPath);
+    Definition.AddParam('InvalidCampaignSignature', 'int,ProtArmyPlan,str');
     Definition := Definitions.AddChildBlock('DifferentMod');
     Definition.AddParam('Path', 'Mods\DifferentMod\ShuMercs_Renovation.dll');
+
+    ConfigureProtectorate(False);
+    ExpectImportError('Value = ImportedFunction("ShuMercsHQRanks", "ProtRanksInit");', 'disabled in CFG.TXT');
+    ExpectImportError('Value = ImportedFunction("ShuMercsHQProt", "ProtMapVersion");', 'disabled in CFG.TXT');
+    Check(LoadScriptLibrary(RenovationPath) <> 0, 'Protectorate switch leaves ShuMercs enabled');
+    ConfigureProtectorate(True);
+    ConfigureRenovation(False);
+    ExpectImportError('Value = ImportedFunction("ShuMercsRenDll", "RenLoadReset");', 'disabled in CFG.TXT');
+    ConfigureRenovation(True);
 
     ExecuteScriptText(
         'ClearRank = ImportedFunction("ShuMercsHQRanks", "ProtRanksClear");'
@@ -127,6 +148,31 @@ begin
         + 'SetEmblem = ImportedFunction("ShuMercsHQRanks", "ProtPlayerEmblem");'
         + 'LoadReset = ImportedFunction("ShuMercsRenDll", "RenLoadReset");'
         + 'TypeShow = ImportedFunction("ShuMercsRenDll", "RenTypeShow");'
+        + 'RenHQGuard = ImportedFunction("ShuMercsRenDll", "RenHQGuard");'
+        + 'RenCanDock = ImportedFunction("ShuMercsRenDll", "RenCanDock");'
+        + 'ProtAltAdd = ImportedFunction("ShuMercsHQProt", "ProtAltAdd");'
+        + 'ProtAltCond = ImportedFunction("ShuMercsHQProt", "ProtAltCond");'
+        + 'ProtAltOn = ImportedFunction("ShuMercsHQProt", "ProtAltOn");'
+        + 'ProtAltOwn = ImportedFunction("ShuMercsHQProt", "ProtAltOwn");'
+        + 'ProtSeriesSet = ImportedFunction("ShuMercsHQProt", "ProtSeriesSet");'
+        + 'ProtEconNews = ImportedFunction("ShuMercsHQProt", "ProtEconNews");'
+        + 'ProtCallBlock = ImportedFunction("ShuMercsHQProt", "ProtCallBlock");'
+        + 'ProtScoreMark = ImportedFunction("ShuMercsHQProt", "ProtScoreMark");'
+        + 'ProtSelfFollow = ImportedFunction("ShuMercsHQProt", "ProtSelfFollow");'
+        + 'ProtTerrSet = ImportedFunction("ShuMercsHQProt", "ProtTerrSet");'
+        + 'ProtTerrMode = ImportedFunction("ShuMercsHQProt", "ProtTerrMode");'
+        + 'ProtTerrHasDll = ImportedFunction("ShuMercsHQProt", "ProtTerrHasDll");'
+        + 'ProtBountyLine = ImportedFunction("ShuMercsHQProt", "ProtBountyLine");'
+        + 'ProtMercKill = ImportedFunction("ShuMercsHQProt", "ProtMercKill");'
+        + 'ProtRelInit = ImportedFunction("ShuMercsHQProt", "ProtRelInit");'
+        + 'ProtRelSet = ImportedFunction("ShuMercsHQProt", "ProtRelSet");'
+        + 'RenKit = ImportedFunction("ShuMercsRenDll", "RenKit");'
+        + 'RenSquad = ImportedFunction("ShuMercsRenDll", "RenSquad");'
+        + 'RenEmployer = ImportedFunction("ShuMercsRenDll", "RenEmployer");'
+        + 'ProtKill = ImportedFunction("ShuMercsHQProt", "ProtKill");'
+        + 'ProtMapVersion = ImportedFunction("ShuMercsHQProt", "ProtMapVersion");'
+        + 'ProtExeOk = ImportedFunction("ShuMercsHQProt", "ProtExeOk");'
+        + 'ProtArmyPlan = ImportedFunction("ShuMercsHQProt", "ProtArmyPlan");'
         + 'PlanetFloor = ImportedFunction("ShuMercsRenDll", "RenPlanetFloor");',
         Scope);
 
@@ -240,8 +286,85 @@ begin
     ExpectValue('PlanetFloor(0)', 1);
     ExpectValue('TypeShow(0, "", "")', 7);
 
-    ExpectImportError('Value = ImportedFunction("ShuMercsRenDll", "RenHQGuard");', 'ShuMercsRenDll.RenHQGuard');
-    ExpectImportError('Value = ImportedFunction("ShuMercsHQRanks", "ProtFactionInit");', 'ShuMercsHQRanks.ProtFactionInit');
+    ExpectValue('StarHostileFaction(Star) == "TestFaction"', 1);
+    Check(not RenovationBlocksDocking('MercHQ', Ship), 'HQ guard starts disabled');
+    ExpectValue('RenHQGuard(0)', 3);
+    Check(RenovationBlocksDocking('MercHQ', Ship), 'No AI landing at mercenary HQ');
+    Check(not RenovationBlocksDocking('MercHQ', Player), 'HQ guard excludes player');
+    Check(not RenovationBlocksDocking('Other', Ship), 'HQ guard excludes ordinary stations');
+    ExpectValue('RenCanDock(0)', -1);
+    ExpectImportError('Value = RenCanDock(Item);', 'Invalid object handle');
+    ExpectValue('RenKit("Red", "Atlant", "Faey")', 96);
+    Check(RenovationOwnership(42) = 'Atlant' + #13#10, 'Organization kit');
+    Check(RenovationOwnership(40) = '', 'Ordinary cargo');
+    ExpectValue('RenSquad(0,0,"Squad")', 1);
+    Ship.PartnerShip := Player;
+    ExpectValue('RenSquad(1,Ship,"Squad")', 1);
+    Check(RenovationShipLabel(Ship) = 'Squad', 'Partner belongs to the squad');
+    Check(RenovationCargoReserve(Ship, 50) = 0, 'Squad reserve');
+    ExpectValue('RenSquad(2,Ship,"Squad")', 1);
+    Check(RenovationShipLabel(Ship) = '', 'Removed squad member');
+    Ship.PartnerShip := nil;
+    ExpectValue('RenEmployer(Ship,"Employer")', 1);
+    Check(RenovationShipLabel(Ship) = 'Employer', 'Employer label');
+    ExpectValue('LoadReset(0)', 1);
+    Check(RenovationShipLabel(Ship) = '', 'Employer reset');
+    ExpectValue('ProtMapVersion()', 25);
+    ExpectValue('ProtExeOk()', -1);
+    ExpectValue('ProtKill(0,0,0)', 1);
+    ExpectValue('ProtKill(2,Star,0)', 0);
+    ExpectImportError('Value = ProtKill(1,0,0);', 'Unsupported ProtKill action');
+    ExpectImportError('Value = ProtKill(2,Item,0);', 'Invalid object handle');
+    Bounty.TypeName := 'ShuMercs_HeadBountyInfo';
+    Bounty.Data[1] := 100;
+    Bounty.TextData2 := 'DeadOrAlive';
+    Ship.CustomShipInfos := TList.Create;
+    try
+      Ship.CustomShipInfos.Add(@Bounty);
+      ExpectValue('ProtBountyLine("<Bounty>", "<Bounty>/<BountyAlive>", 150)', 1);
+      Check(ProtectorateBounty(Ship) = #13#10'100/150', 'Alive bounty multiplier');
+      Bounty.TextData2 := '';
+      Check(ProtectorateBounty(Ship) = #13#10'100', 'Dead bounty');
+    finally
+      FreeAndNil(Ship.CustomShipInfos);
+    end;
+    ExpectValue('ProtRelInit()', 1);
+    ExpectValue('ProtRelSet(1, 49)', 1);
+    Check(ProtectorateRelation(Ship, Player) = -1, 'Unrelated ships retain ordinary relations');
+    ExpectValue('ProtSelfFollow(1)', 1);
+    Check(ProtectorateSkipFollow, 'Self follow guard');
+    ExpectValue('ProtAltOn(-1)', 0);
+    ExpectValue('ProtAltOn(-1)', 1);
+    ExpectValue('ProtAltAdd("One, Two,One")', 2);
+    ExpectValue('ProtAltOn(1)', 1);
+    Check(ProtectorateTextKey('Two') = 'ProtAlt.Two', 'Alternative text');
+    Check(ProtectorateTextKey('Other') = 'Other', 'Unrelated text');
+    ExpectValue('ProtAltCond("~One",1)', 1);
+    Check(ProtectorateTextKey('One') = 'ProtAltOwn.One', 'Conditional text has priority');
+    ExpectValue('ProtAltCond("~One",0)', 0);
+    ExpectValue('ProtAltOwn(2)', 2);
+    Check(ProtectorateTextKey('GovGreetings.1.Text') = 'ProtAlt.OwnGov.2.Text', 'Government greeting');
+    ExpectValue('ProtSeriesSet(1,7)', 1);
+    Check(ProtectorateSeriesItem(8) and not ProtectorateSeriesItem(7), 'Module indices are one based');
+    ExpectValue('ProtSeriesSet(0,-1)', 1);
+    Check(not ProtectorateSeriesItem(8), 'Series reset');
+    ExpectValue('ProtTerrSet("7,8,7")', 2);
+    ExpectValue('ProtTerrHasDll(7)', 1);
+    ExpectValue('ProtTerrMode(-1)', 2);
+    ExpectValue('ProtTerrHasDll(7)', 0);
+    ExpectValue('ProtEconNews(1)', 14);
+    ExpectValue('ProtCallBlock(1)', 1);
+    ExpectValue('ProtScoreMark(1)', 1);
+    Check(ProtectorateBlocksCall('BABB37FE-1007-4A51-A103-DB9EBEAA4C10') and not ProtectorateBlocksCall('Other'), 'Victory messages');
+    Check(ProtectorateEconomicNews and ProtectorateScore, 'News and score switches');
+    ExpectImportError('Value = ImportedFunction("ShuMercsHQProt", "InvalidCampaignSignature");', 'signature argument count mismatch');
+    ExpectImportError('Value = ProtArmyPlan(1,2,3,4,5);', 'Unimplemented campaign export: ShuMercsHQProt,ProtArmyPlan');
+    ExpectImportError('Value = ImportedFunction("ShuMercsHQRanks", "UnknownFunction");', 'UnknownFunction');
+    ResetShuMercsNative;
+    Check(RenovationOwnership(42) = '', 'Reset kit labels');
+    Check(not ProtectorateEconomicNews and not ProtectorateScore and not ProtectorateSkipFollow, 'Reset galaxy switches');
+    Check(not RenovationBlocksDocking('MercHQ', Ship), 'Reset HQ guard');
+    Check(ProtectorateTextKey('Two') = 'Two', 'Reset galaxy localization');
     ExpectImportError('Value = ImportedFunction("DifferentMod", "RenStarDays");', 'external DLL execution is disabled');
     ExpectImportError('Value = ImportedFunction("ShuMercsHQRanks", "InvalidTypeSignature");', 'Native signature type mismatch');
     ExpectImportError('Value = ImportedFunction("ShuMercsHQRanks", "InvalidCountSignature");', 'Native signature argument count mismatch');

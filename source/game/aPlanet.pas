@@ -213,6 +213,7 @@ implementation
 
 uses
 {$IFDEF NATIVE_SHUMERCS}
+  ProtectorateNative,
   ShuMercsNative,
 {$ENDIF}
   GameDiagnostics,
@@ -3529,6 +3530,15 @@ begin
 end;
 
 procedure TPlanet.TryTriggerEconomicEvent;
+
+  function CanPublishNews: Boolean;
+  begin
+    Result := aGalaxy.Galaxy.CoalitionDefeatedTurn = 0;
+{$IFDEF NATIVE_SHUMERCS}
+    Result := Result or ProtectorateEconomicNews;
+{$ENDIF}
+  end;
+
 begin
   if IsMainPiratePlanet then
     Exit;
@@ -3551,7 +3561,7 @@ begin
   begin
     ForceGoodsScarcity(True, [2]);
     ForceGoodsSurplus(True, [4]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CurrentStar.IsConstellationVisible and CanPublishNews then
       aGalaxy.Galaxy.AddPlanetNews(
           gnMineralDeposit,
           FormatText2(
@@ -3569,7 +3579,7 @@ begin
       and (Economy in [peIndustrial]) then
   begin
     ForceGoodsScarcity(True, [4]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CurrentStar.IsConstellationVisible and CanPublishNews then
       aGalaxy.Galaxy.AddPlanetNews(
           gnMineralShortage,
           FormatText2(
@@ -3589,7 +3599,7 @@ begin
   begin
     ForceGoodsScarcity(True, [2]);
     ForceGoodsSurplus(True, [6]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CurrentStar.IsConstellationVisible and CanPublishNews then
       aGalaxy.Galaxy.AddPlanetNews(
           gnArmsSurplus,
           FormatText2(
@@ -3608,7 +3618,7 @@ begin
       and (RaceToOwner(RaceId) in [oiMaloc..oiHuman]) then
   begin
     ForceGoodsScarcity(True, [6]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CurrentStar.IsConstellationVisible and CanPublishNews then
       aGalaxy.Galaxy.AddPlanetNews(
           gnArmsShortage,
           FormatText2(
@@ -3628,7 +3638,7 @@ begin
       and (Government in [pgDemocracy]) then
   begin
     ForceGoodsScarcity(True, [6]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CurrentStar.IsConstellationVisible and CanPublishNews then
       aGalaxy.Galaxy.AddPlanetNews(
           gnArmsShortage,
           FormatText2(
@@ -3650,7 +3660,7 @@ begin
       and (RaceToOwner(RaceId) in [oiHuman..oiGaal]) then
   begin
     ForceGoodsSurplus(True, [2, 6]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CurrentStar.IsConstellationVisible and CanPublishNews then
       aGalaxy.Galaxy.AddPlanetNews(
           gnTechnicsSurplus,
           FormatText2(
@@ -3668,7 +3678,7 @@ begin
       and (Economy in [peAgricultural, peMixed]) then
   begin
     ForceGoodsSurplus(True, [0]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CurrentStar.IsConstellationVisible and CanPublishNews then
       aGalaxy.Galaxy.AddPlanetNews(
           gnFoodSurplus,
           FormatText2(
@@ -3687,7 +3697,7 @@ begin
   begin
     ForceGoodsSurplus(True, [0]);
     ForceGoodsScarcity(True, [2]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CurrentStar.IsConstellationVisible and CanPublishNews then
       aGalaxy.Galaxy.AddPlanetNews(
           gnFoodSurplus,
           FormatText2(
@@ -3709,7 +3719,7 @@ begin
       and (RaceToOwner(RaceId) in [oiMaloc..oiFeyan]) then
   begin
     ForceGoodsScarcity(True, [0, 1, 7]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CurrentStar.IsConstellationVisible and CanPublishNews then
       aGalaxy.Galaxy.AddPlanetNews(
           gnFoodShortage,
           FormatText2(
@@ -3728,7 +3738,7 @@ begin
       and (RaceToOwner(RaceId) in [oiHuman..oiGaal]) then
   begin
     ForceGoodsSurplus(True, [1]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CurrentStar.IsConstellationVisible and CanPublishNews then
       aGalaxy.Galaxy.AddPlanetNews(
           gnMedicineSurplus,
           FormatText2(
@@ -3747,7 +3757,7 @@ begin
       and (RaceToOwner(RaceId) in [oiPeleng..oiGaal]) then
   begin
     ForceGoodsSurplus(True, [3]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CurrentStar.IsConstellationVisible and CanPublishNews then
       aGalaxy.Galaxy.AddPlanetNews(
           gnLuxurySurplus,
           FormatText2(
@@ -3766,7 +3776,7 @@ begin
       and (RaceToOwner(RaceId) in [oiHuman..oiGaal]) then
   begin
     ForceGoodsScarcity(True, [3]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CurrentStar.IsConstellationVisible and CanPublishNews then
       aGalaxy.Galaxy.AddPlanetNews(
           gnLuxuryShortage,
           FormatText2(
@@ -3785,7 +3795,7 @@ begin
       and (RaceToOwner(RaceId) in [oiPeleng..oiHuman]) then
   begin
     ForceGoodsSurplus(True, [5]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CurrentStar.IsConstellationVisible and CanPublishNews then
       aGalaxy.Galaxy.AddPlanetNews(
           gnAlcoholSurplus,
           FormatText2(
@@ -3804,7 +3814,7 @@ begin
       and (RaceToOwner(RaceId) in [oiHuman, oiGaal]) then
   begin
     ForceGoodsScarcity(True, [5]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CurrentStar.IsConstellationVisible and CanPublishNews then
       aGalaxy.Galaxy.AddPlanetNews(
           gnAlcoholShortage,
           FormatText2(

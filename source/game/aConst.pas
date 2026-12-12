@@ -2257,6 +2257,9 @@ function ClassifyWeaponDamageFlags(Flags: TDamageFlagSet): TWeaponDamageClass;
 implementation
 
 uses
+{$IFDEF NATIVE_SHUMERCS}
+  ProtectorateNative,
+{$ENDIF}
   SE_Weapon,
   aItem,
   aShip,
@@ -2896,14 +2899,20 @@ end;
 function LocalizedText(const Path: WideString): WideString;
 var
   I, Count: Integer;
+  Key: WideString;
 begin
   Result := '';
-  Count := LanguageDataConfig.CountParamsByPath(Path);
+{$IFDEF NATIVE_SHUMERCS}
+  Key := ProtectorateTextKey(Path);
+{$ELSE}
+  Key := Path;
+{$ENDIF}
+  Count := LanguageDataConfig.CountParamsByPath(Key);
   for I := 0 to Count - 1 do
   begin
     if Result <> '' then
       Result := Result + #13#10;
-    Result := Result + LanguageDataConfig.GetParamByPath(Path + ':' + IntToStr(I));
+    Result := Result + LanguageDataConfig.GetParamByPath(Key + ':' + IntToStr(I));
   end;
   if FindTextPosW('<', Result) > 0 then
   begin
@@ -2915,23 +2924,10 @@ begin
 end;
 
 function LocalizedColorText(const Path: WideString): WideString;
-var
-  I, Count: Integer;
 begin
-  Result := '';
-  Count := LanguageDataConfig.CountParamsByPath(Path);
-  for I := 0 to Count - 1 do
-  begin
-    if Result <> '' then
-      Result := Result + #13#10;
-    Result := Result + LanguageDataConfig.GetParamByPath(Path + ':' + IntToStr(I));
-  end;
+  Result := LocalizedText(Path);
   if FindTextPosW('<', Result) > 0 then
   begin
-    Result := ReplaceAllWideString(Result, '<br>', #13#10);
-    Result := ReplaceAllWideString(Result, '<ll>', #13#10' '#13#10);
-    if GetPlayer <> nil then
-      Result := ReplaceAllWideString(Result, '<Player>', TextHighlightColorTag + GetPlayer.Name + EndColorTag);
     Result := ReplaceAllWideString(Result, '<clr>', TextHighlightColorTag);
     Result := ReplaceAllWideString(Result, '<clrEnd>', EndColorTag);
   end;

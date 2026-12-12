@@ -4724,15 +4724,7 @@ begin
             SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
           end;
         end;
-        (GetByName('InfoStdName') as TLabelGI).SetText(WrapTextInColor((Obj as TShip).GetFullName(' '), InfoNameColorTag));
-
-        if Obj is TShip then
-          if (Obj as TShip).PartnerShip = GetPlayer then
-            (GetByName('InfoStdName') as TLabelGI)
-                .SetText(
-                    (GetByName('InfoStdName') as TLabelGI).GetText
-                        + #13#10
-                        + WrapTextInColor(LookupLocalizedTextByKey('FormInfo.Partner'), TextHighlightColorTag));
+        (GetByName('InfoStdName') as TLabelGI).SetText((Obj as TShip).GetMapCaption);
 
         (GetByName('InfoStdText') as TLabelGI).SetText(LocalizedText('FormInfo.ObjOutOfRange'));
         ShipScreen.LayoutItemInfo(
@@ -5047,15 +5039,7 @@ begin
       StandardInfoPanel.SetActive(False);
       if GetPlayer <> Obj then
       begin
-        (GetByName('InfoShipName') as TLabelGI).SetText(WrapTextInColor((Obj as TShip).GetFullName(' '), InfoNameColorTag));
-
-        if Obj is TShip then
-          if (Obj as TShip).PartnerShip = GetPlayer then
-            (GetByName('InfoShipName') as TLabelGI)
-                .SetText(
-                    (GetByName('InfoShipName') as TLabelGI).GetText
-                        + #13#10
-                        + WrapTextInColor(LookupLocalizedTextByKey('FormInfo.Partner'), TextHighlightColorTag));
+        (GetByName('InfoShipName') as TLabelGI).SetText((Obj as TShip).GetMapCaption);
         if (Obj is TKling)
             and ((Obj as TKling).ActiveProgramAppliedTurn > 0)
             and ((Obj as TKling).ActiveProgramId in [prgShipwreck..prgDisconnection]) then

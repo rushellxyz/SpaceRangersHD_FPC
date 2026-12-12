@@ -729,6 +729,10 @@ function GetInnermostScreenLoop: TMessageLoopGI;
 implementation
 
 uses
+{$IFDEF NATIVE_SHUMERCS}
+  ProtectorateNative,
+  ShuMercsNative,
+{$ENDIF}
   GameWindow,
   GameDiagnostics,
   BreakMessageGIException,
@@ -931,6 +935,12 @@ begin
     DoNotChangeMusicInBattle := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('DoNotChangeMusicInBattle'));
   if UserSettingsConfig.CountParamsByPath('ViewFollowShip') > 0 then
     ViewFollowShip := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('ViewFollowShip'));
+{$IFDEF NATIVE_SHUMERCS}
+  ConfigureProtectorate((UserSettingsConfig.CountParamsByPath('ProtectorateCompatibility') = 0)
+      or ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('ProtectorateCompatibility')));
+  ConfigureRenovation((UserSettingsConfig.CountParamsByPath('ShuMercsCompatibility') = 0)
+      or ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('ShuMercsCompatibility')));
+{$ENDIF}
   AutoShootAsteroids := True;
   if UserSettingsConfig.CountParamsByPath('AutoShootAsteroids') > 0 then
     AutoShootAsteroids := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('AutoShootAsteroids'));

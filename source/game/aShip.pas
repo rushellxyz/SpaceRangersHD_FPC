@@ -293,6 +293,7 @@ type
     function GetFactionEmblemKey: WideString;
     function GetDefaultHullType: THullType;
     function NextRandomInteger(Minimum: Integer; Maximum: Integer): Integer;
+    function GetMapCaption: WideString;
     function GetSpaceInfoText: WideString;
     function IsHullDestroyed: Boolean;
     function GetTurnSeedFraction(TurnOffset: Integer): Single;
@@ -786,6 +787,7 @@ implementation
 
 uses
 {$IFDEF NATIVE_SHUMERCS}
+  ProtectorateNative,
   ShuMercsNative,
 {$ENDIF}
   GameDiagnostics,
@@ -2534,6 +2536,22 @@ begin
   Result := NextRandomIntRange(Minimum, Maximum, RandomState);
 end;
 
+function TShip.GetMapCaption: WideString;
+var
+  LabelText: WideString;
+begin
+  Result := WrapTextInColor(GetFullName(' '), InfoNameColorTag);
+{$IFDEF NATIVE_SHUMERCS}
+  LabelText := RenovationShipLabel(Self);
+{$ELSE}
+  LabelText := '';
+{$ENDIF}
+  if (LabelText = '') and (PartnerShip = GetPlayer) then
+    LabelText := WrapTextInColor(LookupLocalizedTextByKey('FormInfo.Partner'), TextHighlightColorTag);
+  if LabelText <> '' then
+    Result := Result + #13#10 + LabelText;
+end;
+
 function TShip.GetSpaceInfoText: WideString;
 begin
   Result := GetName;
@@ -2632,6 +2650,9 @@ begin
                   TextHighlightColorTag,
                   '<ChanceToWin>',
                   IntToStr(GetPlayer.GetWinChancePercent(Self)));
+{$IFDEF NATIVE_SHUMERCS}
+    Result := Result + ProtectorateBounty(Self);
+{$ENDIF}
   end;
 end;
 
@@ -7846,7 +7867,11 @@ begin
       for I := Inventory.Count - 1 downto 0 do
       begin
         Item := Inventory[I];
-        if (Item.NoDropFlag <= 0) and (Item.EquippedFlag = 0) and (Item.ItemType <> t_Hull) and GetPlayer.CanAccessStoredItem(Item) then
+        if ((Item.NoDropFlag = 0)
+{$IFDEF NATIVE_SHUMERCS}
+            or ((Self = GetPlayer) and RenovationKitStorage(Item.NoDropFlag, Location))
+{$ENDIF}
+            ) and (Item.EquippedFlag = 0) and (Item.ItemType <> t_Hull) and GetPlayer.CanAccessStoredItem(Item) then
         begin
           MergeItemIntoPlayerStorage(Item, Location, -1);
           Inventory.Delete(I);
@@ -7855,7 +7880,11 @@ begin
       for I := Artefacts.Count - 1 downto 0 do
       begin
         Artefact := Artefacts[I];
-        if (Artefact.NoDropFlag <= 0) and (Artefact.EquippedFlag = 0) and GetPlayer.CanAccessStoredItem(Artefact) then
+        if ((Artefact.NoDropFlag = 0)
+{$IFDEF NATIVE_SHUMERCS}
+            or ((Self = GetPlayer) and RenovationKitStorage(Artefact.NoDropFlag, Location))
+{$ENDIF}
+            ) and (Artefact.EquippedFlag = 0) and GetPlayer.CanAccessStoredItem(Artefact) then
         begin
           AddItemToPlayerStorage(Artefact, Location, -1);
           Artefacts.Delete(I);
@@ -11557,6 +11586,10 @@ end;
 
 procedure TShip.OrderFollowShip(Ship: TShip; FollowMode: TFollowMode; Absolute: Boolean);
 begin
+{$IFDEF NATIVE_SHUMERCS}
+  if (Ship = Self) and (FollowMode = fmMinWeaponRange) and ProtectorateSkipFollow then
+    Exit;
+{$ENDIF}
   if AbsoluteScriptOrder > 0 then
     Exit;
   OrderNone(False);
@@ -12379,6 +12412,10 @@ begin
           if AuxiliaryFilmObject <> nil then
             PrimaryFilm.DetachObject(StepIndex, AuxiliaryFilmObject);
         end;
+{$IFDEF NATIVE_SHUMERCS}
+        if DockedTo <> nil then
+          ProtectorateDocked(Self);
+{$ENDIF}
       end;
     end;
   end
@@ -16702,6 +16739,10 @@ begin
 end;
 
 function TShip.RelationToShip(Ship: TShip): TPercent;
+{$IFDEF NATIVE_SHUMERCS}
+var
+  Relation: Integer;
+{$ENDIF}
 begin
   if Ship = Self then
   begin
@@ -16724,6 +16765,11 @@ begin
     Exit;
   end;
 
+{$IFDEF NATIVE_SHUMERCS}
+  Relation := ProtectorateRelation(Self, Ship);
+  if Relation >= 0 then
+    Exit(Relation);
+{$ENDIF}
   Result := 0;
   if (Ship = EnemyShip)
       or (Ship.EnemyShip = Self)

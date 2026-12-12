@@ -1310,6 +1310,10 @@ procedure InitializeScriptBuiltinsAndConstants(Scope: TVarArrayEC);
 implementation
 
 uses
+  GameObjectRegistry,
+{$IFDEF NATIVE_SHUMERCS}
+  ProtectorateNative,
+{$ENDIF}
   GameDiagnostics,
 {$IFDEF NATIVE_UTILITY_FUNCTIONS_PACK}
   UtilityFunctionsPack,
@@ -3523,6 +3527,10 @@ begin
   av[0].AsInteger := 0;
   Kind := TPlayerMessageKind(av[1].AsInteger);
   Key := av[2].AsString;
+{$IFDEF NATIVE_SHUMERCS}
+  if ProtectorateBlocksCall(Key) then
+    Exit;
+{$ENDIF}
   Obj := nil;
   InPlayerSystem := False;
   if High(av) >= 4 then
@@ -3601,6 +3609,10 @@ begin
   av[0].AsInteger := 0;
   Kind := TPlayerMessageKind(av[2].AsInteger);
   Key := av[3].AsString;
+{$IFDEF NATIVE_SHUMERCS}
+  if ProtectorateBlocksCall(Key) then
+    Exit;
+{$ENDIF}
   Obj := nil;
   InPlayerSystem := False;
   if High(av) >= 5 then
@@ -17920,6 +17932,13 @@ begin
 
 end;
 
+procedure SF_StarHostileFaction(av: array of TVarEC; code: TCodeEC);
+begin
+  if (High(av) <> 1) or not IsLiveGameObject(Pointer(av[1].AsDword)) or not (TObject(av[1].AsDword) is TStar) then
+    raise Exception.Create('Error.Script StarHostileFaction');
+  av[0].AsString := TStar(av[1].AsDword).Status.CustomFaction;
+end;
+
 procedure SF_StarCustomFaction(av: array of TVarEC; code: TCodeEC);
 var
   Obj: TStar;
@@ -18754,6 +18773,7 @@ begin
   Scope.Add('SetCustomWeaponDamageData', vkExternFun).AsExternFun := @SF_SetCustomWeaponDamageData;
   Scope.Add('SetCustomWeaponShotData', vkExternFun).AsExternFun := @SF_SetCustomWeaponShotData;
   Scope.Add('SetCustomMissileWeaponStats', vkExternFun).AsExternFun := @SF_SetCustomMissileWeaponStats;
+  Scope.Add('StarHostileFaction', vkExternFun).AsExternFun := @SF_StarHostileFaction;
   Scope.Add('StarCustomFaction', vkExternFun).AsExternFun := @SF_StarCustomFaction;
   Scope.Add('ShipCustomFaction', vkExternFun).AsExternFun := @SF_ShipCustomFaction;
   Scope.Add('EqCustomFaction', vkExternFun).AsExternFun := @SF_EqCustomFaction;

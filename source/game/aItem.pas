@@ -677,6 +677,9 @@ function MigrateSavedItemType(ItemType: Byte): TItemType;
 implementation
 
 uses
+{$IFDEF NATIVE_SHUMERCS}
+  ProtectorateNative,
+{$ENDIF}
   GameDiagnostics,
   GlobalsV,
   aPlanet,
@@ -1007,6 +1010,10 @@ begin
     Result := OwnerInfo[oiUninhabited].InternalName
   else if TEquipment(Self).CustomFaction <> '' then
     Result := TEquipment(Self).CustomFaction
+{$IFDEF NATIVE_SHUMERCS}
+  else if (Self is TEquipment) and ProtectorateSeriesItem(TEquipment(Self).SpecialModuleIndex) then
+    Result := 'SubFactionPlayerMercsFixedStanding'
+{$ENDIF}
   else if (OwnerId = oiDominator) and (Self is TEquipment) then
     Result := DominatorSeriesNames[TEquipment(Self).DominatorSeries]
   else if (Self is THull) and (Self as THull).PirateBuilt then
